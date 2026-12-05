@@ -1,12 +1,19 @@
 
 use core::fmt;
+use std::{iter::Peekable, vec::IntoIter};
 
-use crate::{lexer::{Span, Token, TokenKind}, parser::{Expression, Parser, blocks::{Block, BlockTag}}, utils::Result};
+use crate::{block_definitions::TrailingGroup, lexer::{Span, Token, TokenKind}, parser::{Expression, Parser, blocks::{Block, BlockTag}}, utils::{Result, ThrowablePosition}};
 
 impl TokenKind {
     pub fn is_operator(&self) -> bool {
         OperatorKind::from(self).is_some()
     }
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum OperatorPosition {
+    Prefix,
+    Binary,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Hash)]
@@ -43,25 +50,6 @@ impl OperatorKind {
         }
     }    
     
-    fn as_token(&self) -> TokenKind {
-        match self {
-            OperatorKind::Dot => TokenKind::Dot,
-            OperatorKind::Plus => TokenKind::Plus,
-            OperatorKind::Dash => TokenKind::Dash,
-            OperatorKind::Star => TokenKind::Star,
-            OperatorKind::Slash => TokenKind::Slash,
-            OperatorKind::EqEq => TokenKind::EqEq,
-            OperatorKind::Neq => TokenKind::Neq,
-            OperatorKind::Not => TokenKind::Not,
-            OperatorKind::Less => TokenKind::Less,
-            OperatorKind::LessEq => TokenKind::LessEq,
-            OperatorKind::Great => TokenKind::Great,
-            OperatorKind::GreatEq => TokenKind::GreatEq,
-            OperatorKind::Range => TokenKind::Range,
-            OperatorKind::ColonColon => TokenKind::ColonColon,
-        }
-    }
-
     pub fn as_str(&self) -> &'static str {
         match self {
             OperatorKind::Not => "!",
@@ -80,6 +68,22 @@ impl OperatorKind {
             OperatorKind::ColonColon => "::",
         }
     }
+
+    fn precedence(&self, position: OperatorPosition) -> Option<u8> {
+        use OperatorKind::*;
+        use OperatorPosition::*;
+        match (position, self) {
+            (Binary, ColonColon) => Some(1),
+            (Prefix, Dot) => Some(2),
+            (Binary, Dot) => Some(3),
+            (Prefix, _) => Some(4),
+            (Binary, Star | Slash) => Some(5),
+            (Binary, Plus | Dash) => Some(6),
+            (Binary, EqEq | Neq | Less | LessEq | Great | GreatEq) => Some(7),
+            (Binary, Range) => Some(8),
+            (Binary, Not) => None,
+        }
+    }
 }
 
 impl fmt::Display for OperatorKind {
@@ -88,184 +92,165 @@ impl fmt::Display for OperatorKind {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Hash)]
-enum OperatorPosition {
-    Prefix,
-    _Postfix,
-    Binary
+pub fn parse_operators(block: Block, parser: &Parser) -> Result<Expression> {
+    assert!(block.is_operator());
+    let span = block.span.clone();
+    let (items, rest) = OpsItem::from_block(block)?;
+    parse_items(items, rest, span, parser)
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Hash)]
-struct Operator {
-    kind: OperatorKind,
-    position: OperatorPosition,
+pub fn parse_chained_operators(block: Block, input: Expression, parser: &Parser) -> Result<Expression> {
+    assert!(block.is_operator());
+    let span = block.span.clone();
+    let (mut items, rest) = OpsItem::from_block(block)?;
+    items.insert(0, OpsItem::Operand(Operand::Parsed(input)));
+    parse_items(items, rest, span, parser)
 }
 
-impl Operator {
-    fn new(kind: OperatorKind, position: OperatorPosition) -> Self {
-        Self { kind, position }
+fn parse_items(items: Vec<OpsItem>, rest: Option<Block>, span: Span, parser: &Parser) -> Result<Expression> {
+    let tree = OpsTree::new(items, span.clone())?;
+    let expr = tree.parse(parser, &span)?;
+    match rest {
+        Some(rest) => parser.parse_chained_block_expression(rest, expr),
+        None => Ok(expr),
+    }
+}
+
+#[derive(Debug, PartialEq, Clone)]
+enum Operand {
+    Tokens(Vec<Token>),
+    Parsed(Expression),
+}
+
+impl Operand {
+    fn span(&self) -> Span {
+        match self {
+            Operand::Tokens(tokens) => tokens[0].span.clone(),
+            Operand::Parsed(expr) => expr.span.clone(),
+        }
     }
 
-    fn precedence(&self) -> u8 {
-        use OperatorKind::*;
-        use OperatorPosition::*;
-        match (&self.position, &self.kind) {
-            (_Postfix, _) => todo!(),
-            (Binary, ColonColon) => 1,
-            (Prefix, Dot) => 2,
-            (Binary, Dot) => 3,
-            (Prefix, _) => 4,
-            (_, Star | Slash) => 5,
-            (_, Plus | Dash) => 6,
-            (_, EqEq | Neq | Less | LessEq | Great | GreatEq) => 7,
-            (_, Range) => 8,
-            (Binary, Not) => unimplemented!(),
+    fn parse(self, parser: &Parser, operator_span: &Span) -> Result<Expression> {
+        match self {
+            Operand::Tokens(tokens) if tokens.is_empty() => operator_span.syntax("Expected an operand".into()),
+            Operand::Tokens(tokens) => parser.parse_anonymous_block(Block::anonymous_block(tokens)),
+            Operand::Parsed(expr) => Ok(expr),
+        }
+    }
+
+    fn take_trailing_groups(&mut self, parser: &Parser, do_collect: bool) -> Result<Vec<TrailingGroup>> {
+        match self {
+            Operand::Tokens(tokens) => TrailingGroup::collect_trailing_groups(tokens, parser, do_collect),
+            Operand::Parsed(_) => Ok(vec![]),
         }
     }
 }
 
-pub fn parse_operators(block: Block, parser: &Parser) -> Result<Expression> {
-    if block.is_id_tagged() || block.chain.is_none() {
-        return parser.parse_block_expression(block);
-    }
-
-    let ops_tree = OpsTree::new(block.clone());
-    ops_tree.parse(parser)
+#[derive(Debug, PartialEq, Clone)]
+enum OpsItem {
+    Operand(Operand),
+    Operator(OperatorKind, Span),
 }
 
-// TODO refactor OpsTree to directly call expressions and not revert to tokens again
+impl OpsItem {
+    /// Flattens a chain of anonymous and operator blocks. Returns the first block of the chain
+    /// that is tagged with an identifier, which has to be chained to the parsed operators.
+    fn from_block(block: Block) -> Result<(Vec<OpsItem>, Option<Block>)> {
+        let mut items = vec![];
+        let mut next = Some(block);
+        while let Some(mut block) = next {
+            if block.is_id_tagged() {
+                return Ok((items, Some(block)));
+            }
+            next = block.chain.take().map(|chain| *chain);
+            if !block.body.is_empty() {
+                return block.span.syntax("Operator can't be followed by a block body".into());
+            }
+            match block.tag {
+                BlockTag::Anonymous => items.push(OpsItem::Operand(Operand::Tokens(block.header))),
+                BlockTag::Operator(kind) => {
+                    items.push(OpsItem::Operator(kind, block.span));
+                    if !block.header.is_empty() {
+                        items.push(OpsItem::Operand(Operand::Tokens(block.header)));
+                    }
+                }
+                BlockTag::Ident(_) => unreachable!(),
+            }
+        }
+        Ok((items, None))
+    }
+}
+
 #[derive(Debug, PartialEq, Clone)]
 enum OpsTree {
-    Leaf(Vec<Token>),
+    Leaf(Operand),
     UnOp(OperatorKind, Span, Box<OpsTree>),
     BinOp(OperatorKind, Span, Box<OpsTree>, Box<OpsTree>),
 }
 
 impl OpsTree {
-    fn new(block: Block) -> Self {
-        let blocks: Vec<_> = OpsTree::get_chained_block_vec(block);
-        let ops_list = OpsTree::to_operators(blocks);
-        OpsTree::from_chained_operators(ops_list)
-    }
-
-    fn from_chained_operators(mut blocks: Vec<(Block, Option<Operator>)>) -> Self {
-        assert!(!blocks.is_empty());
-        let (i, op) = OpsTree::next_operator_index(&blocks);
-        match op {
-            None => {
-                assert!(blocks[i].0.is_anonymous());
-                OpsTree::Leaf(blocks[i].0.header.clone())
-            }
-            Some(operator) => {
-                match operator.position {
-                    OperatorPosition::Prefix => {
-                        let span = blocks[i].0.span.clone();
-                        blocks[i].0.tag = BlockTag::Anonymous;
-                        blocks[i].1 = None;
-                        OpsTree::UnOp(operator.kind, span, Box::new(OpsTree::from_chained_operators(blocks)))
-                    },
-                    OperatorPosition::Binary => {
-                        assert!(i > 0);
-                        let span = blocks[i].0.span.clone();
-                        blocks[i].0.tag = BlockTag::Anonymous;
-                        blocks[i].1 = None;
-                        let end_list = blocks.split_off(i);
-                        let left = Box::new(OpsTree::from_chained_operators(blocks));
-                        let right = Box::new(OpsTree::from_chained_operators(end_list));
-                        OpsTree::BinOp(operator.kind, span, left, right)
-                    },
-                    OperatorPosition::_Postfix => unreachable!(),
-                }
-            },
+    fn new(items: Vec<OpsItem>, span: Span) -> Result<Self> {
+        let mut items = items.into_iter().peekable();
+        let tree = OpsTree::climb(&mut items, u8::MAX, &span)?;
+        match items.next() {
+            None => Ok(tree),
+            Some(OpsItem::Operand(operand)) => operand.span().syntax("Expected an operator".into()),
+            Some(OpsItem::Operator(kind, span)) => span.syntax(format!("Operator '{}' can't be used as binary operator", kind)),
         }
     }
 
-    fn next_operator_index(blocks: &Vec<(Block, Option<Operator>)>) -> (usize, Option<Operator>) {
-        let mut current = (0, None);
-        for (i, (_, op)) in blocks.iter().enumerate() {
-            match current.1 {
-                None => {
-                    current = (i, op.clone())
-                }
-                Some(ref cur_op) => {
-                    if let Some(op) = op && cur_op.precedence() < op.precedence() {
-                        current = (i, Some(op.clone()))
-                    }
-                }
+    /// Precedence climbing: only binary operators that bind tighter than `limit` are added to
+    /// this subtree. Operators with equal precedence are grouped from left to right.
+    fn climb(items: &mut Peekable<IntoIter<OpsItem>>, limit: u8, span: &Span) -> Result<Self> {
+        let mut left = match items.next() {
+            Some(OpsItem::Operand(operand)) => OpsTree::Leaf(operand),
+            Some(OpsItem::Operator(kind, span)) => {
+                let Some(precedence) = kind.precedence(OperatorPosition::Prefix) else { unreachable!() };
+                let operand = OpsTree::climb(items, precedence, &span)?;
+                OpsTree::UnOp(kind, span, Box::new(operand))
             }
+            None => return span.syntax("Expected an operand".into()),
+        };
+
+        while let Some(OpsItem::Operator(kind, _)) = items.peek() {
+            let Some(precedence) = kind.precedence(OperatorPosition::Binary) else { break };
+            if precedence >= limit {
+                break;
+            }
+            let Some(OpsItem::Operator(kind, span)) = items.next() else { unreachable!() };
+            let right = OpsTree::climb(items, precedence, &span)?;
+            left = OpsTree::BinOp(kind, span, Box::new(left), Box::new(right));
         }
-        current
+        Ok(left)
     }
 
-    fn parse(self, parser: &Parser) -> Result<Expression> {
+    fn parse(self, parser: &Parser, span: &Span) -> Result<Expression> {
         match self {
-            OpsTree::Leaf(tokens) => parser.parse_expression(tokens),
-            OpsTree::UnOp(kind, span, ops_tree) => {
-                let tag = BlockTag::Operator(kind);
-                let header = ops_tree.as_tokens();
-                let block = Block { tag, span: span.clone(), header, body: vec![], chain: None };
-                parser.parse_block_expression(block)
+            OpsTree::Leaf(operand) => operand.parse(parser, span),
+            OpsTree::UnOp(kind, span, mut operand) => {
+                let definition = parser.blockdefs.get_operator(&kind, &span)?;
+                let trailing_groups = operand.take_trailing_groups(parser, definition.allow_trailing_groups())?;
+                let operand = operand.parse(parser, &span)?;
+                definition.parse_unary_operator(&span, operand, trailing_groups)
+                    .map(|kind| Expression::new(kind, span))
             }
-            OpsTree::BinOp(kind, span, ops_tree, ops_tree1) => {
-                let tag = BlockTag::Operator(kind);
-                let mut header = ops_tree.as_tokens();
-                header.push(Token::new(TokenKind::Comma, span.clone()));
-                header.extend(ops_tree1.as_tokens());
-                let block = Block { tag, span: span.clone(), header, body: vec![], chain: None };
-                parser.parse_block_expression(block)
+            OpsTree::BinOp(kind, span, left, mut right) => {
+                let definition = parser.blockdefs.get_operator(&kind, &span)?;
+                let left = left.parse(parser, &span)?;
+                let trailing_groups = right.take_trailing_groups(parser, definition.allow_trailing_groups())?;
+                let right = right.parse(parser, &span)?;
+                definition.parse_binary_operator(&span, left, right, trailing_groups)
+                    .map(|kind| Expression::new(kind, span))
             }
         }
     }
 
-    fn as_tokens(self) -> Vec<Token> {
+    fn take_trailing_groups(&mut self, parser: &Parser, do_collect: bool) -> Result<Vec<TrailingGroup>> {
         match self {
-            OpsTree::Leaf(tokens) => tokens,
-            OpsTree::UnOp(kind, span, ops_tree) => {
-                let mut tokens = ops_tree.as_tokens();
-                tokens.insert(0, Token::new(kind.as_token(), span.clone()));
-                tokens
-            }
-            OpsTree::BinOp(kind, span, ops_tree, ops_tree1) => {
-                let mut tokens = ops_tree.as_tokens();
-                tokens.push(Token::new(kind.as_token(), span.clone()));
-                tokens.extend(ops_tree1.as_tokens());
-                tokens
-            }
+            OpsTree::Leaf(operand) => operand.take_trailing_groups(parser, do_collect),
+            OpsTree::UnOp(_, _, operand) => operand.take_trailing_groups(parser, do_collect),
+            OpsTree::BinOp(_, _, _, right) => right.take_trailing_groups(parser, do_collect),
         }
-    }
-
-    fn get_chained_block_vec(mut block: Block) -> Vec<Block> {
-        assert!(block.is_anonymous() || block.is_operator());
-        match block.chain.take() {
-            None => vec![block],
-            Some(chain) => {
-                let mut blocks = OpsTree::get_chained_block_vec(*chain);
-                blocks.insert(0,block);
-                blocks
-            }
-        }
-    }
-
-    fn to_operators(blocks: Vec<Block>) -> Vec<(Block, Option<Operator>)> {
-        blocks.into_iter()
-                    .scan(true, |is_last_header_empty, block| {
-                        let header_is_empty = block.header.is_empty();
-                        let value = match block.tag.clone() {
-                            BlockTag::Anonymous => (block, None),
-                            BlockTag::Operator(kind) => {
-                                let operator = if *is_last_header_empty {
-                                    Operator::new(kind, OperatorPosition::Prefix)
-                                } else {
-                                    Operator::new(kind, OperatorPosition::Binary)
-                                };
-                                (block, Some(operator))
-                            },
-                            BlockTag::Ident(_) => unreachable!(),
-                        };
-                        *is_last_header_empty = header_is_empty;
-                        Some(value)
-                    })
-                    .collect()
     }
 }
 
@@ -274,34 +259,113 @@ mod tests {
     use super::*;
     use crate::{lexer::{Delimeter, Literal, Position, Span}, parser::blocks::BlockStream, utils::Result};
 
+    fn ops_tree_from(s: &str) -> Result<OpsTree> {
+        let block = BlockStream::from(s).collect_operators(true).next().expect("Should form block with chains")?;
+        let span = block.span.clone();
+        let (items, rest) = OpsItem::from_block(block)?;
+        assert!(rest.is_none());
+        OpsTree::new(items, span)
+    }
+
+    fn int_leaf(n: i64, start: u32, end: u32) -> Box<OpsTree> {
+        Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Literal(Literal::Int(n)), Span::new(Position::new(0, start), Position::new(0, end)))])))
+    }
+
+    fn to_s_expr(tree: &OpsTree) -> String {
+        let token = |token: &Token| match &token.kind {
+            TokenKind::Ident(name) => name.clone(),
+            TokenKind::Literal(Literal::Int(n)) => n.to_string(),
+            kind => OperatorKind::from(kind).map(|op| op.to_string()).unwrap_or(format!("{:?}", kind)),
+        };
+        match tree {
+            OpsTree::Leaf(Operand::Tokens(tokens)) if tokens.len() == 1 => token(&tokens[0]),
+            OpsTree::Leaf(Operand::Tokens(tokens)) => format!("[{}]", tokens.iter().map(token).collect::<Vec<_>>().join(" ")),
+            OpsTree::Leaf(Operand::Parsed(_)) => "<expr>".into(),
+            OpsTree::UnOp(kind, _, operand) => format!("({} {})", kind, to_s_expr(operand)),
+            OpsTree::BinOp(kind, _, left, right) => format!("({} {} {})", kind, to_s_expr(left), to_s_expr(right)),
+        }
+    }
+
+    #[test]
+    fn ops_tree_tagged_operand() -> Result<()> {
+        assert_eq!(to_s_expr(&ops_tree_from("variant == new Option::Some")?), "(== variant [new Option :: Some])");
+        assert_eq!(to_s_expr(&ops_tree_from("a * new X::Y + 1")?), "(+ (* a [new X :: Y]) 1)");
+        Ok(())
+    }
+
+    #[test]
+    fn ops_tree_errors() {
+        assert!(ops_tree_from("1 +").is_err());
+        assert!(ops_tree_from("1 ! 2").is_err());
+    }
+
+    #[test]
+    fn operator_statement() -> Result<()> {
+        use crate::parser::{BinOpKind, ExpressionKind, UnOpKind};
+        let block = BlockStream::from("-1 + 2;").next().expect("Should form a block")?;
+        let expr = Parser::new().parse_block_expression(block)?;
+        let ExpressionKind::BinOp(BinOpKind::Add, left, right, _) = expr.kind else {
+            panic!("Expected an addition, got {:?}", expr.kind);
+        };
+        assert!(matches!(left.kind, ExpressionKind::UnOp(UnOpKind::Neg, _, _)));
+        assert!(matches!(right.kind, ExpressionKind::Literal(Literal::Int(2))));
+        Ok(())
+    }
+
+    #[test]
+    fn parenthesized_operand() -> Result<()> {
+        use crate::parser::{BinOpKind, ExpressionKind};
+        let block = BlockStream::from("(1 + 2) * 3").collect_operators(true).next().expect("Should form a block")?;
+        let expr = Parser::new().parse_block_expression(block)?;
+        let ExpressionKind::BinOp(BinOpKind::Mul, left, right, _) = expr.kind else {
+            panic!("Expected a multiplication, got {:?}", expr.kind);
+        };
+        assert!(matches!(left.kind, ExpressionKind::BinOp(BinOpKind::Add, _, _, _)));
+        assert!(matches!(right.kind, ExpressionKind::Literal(Literal::Int(3))));
+        Ok(())
+    }
+
+    #[test]
+    fn ops_tree_left_to_right() -> Result<()> {
+        let ops_tree = ops_tree_from("10 - 4 - 3")?;
+        let reference = OpsTree::BinOp(OperatorKind::Dash, Span::new(Position::new(0, 6), Position::new(0, 15)),
+            Box::new(OpsTree::BinOp(OperatorKind::Dash, Span::new(Position::new(0, 2), Position::new(0, 6)),
+                int_leaf(10, 0, 2),
+                int_leaf(4, 4, 6),
+            )),
+            int_leaf(3, 8, 15),
+        );
+        assert_eq!(ops_tree, reference);
+        Ok(())
+    }
+
     #[test]
     fn ops_tree() -> Result<()> {
         let s = r#".Data::new().a()*3 + 3/R"#;
-        let block = BlockStream::from(s).collect_operators(true).next().expect("Should form block with chains")?;
-        let ops_tree = OpsTree::new(block);
+        let ops_tree = ops_tree_from(s)?;
         let reference = 
             OpsTree::BinOp(OperatorKind::Plus, Span::new(Position::new(0, 18), Position::new(0, 22)), 
                 Box::new(OpsTree::BinOp(OperatorKind::Star, Span::new(Position::new(0, 16), Position::new(0, 18)),
                     Box::new(OpsTree::BinOp(OperatorKind::Dot, Span::new(Position::new(0, 12), Position::new(0, 16)), 
                         Box::new(OpsTree::UnOp(OperatorKind::Dot, Span::new(Position::new(0, 0), Position::new(0, 5)), 
                             Box::new(OpsTree::BinOp(OperatorKind::ColonColon, Span::new(Position::new(0, 5), Position::new(0, 12)), 
-                                Box::new(OpsTree::Leaf(vec![Token::new(TokenKind::Ident("Data".into()), Span::new(Position::new(0, 1), Position::new(0, 5)))])), 
-                                Box::new(OpsTree::Leaf(vec![
+                                Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Ident("Data".into()), Span::new(Position::new(0, 1), Position::new(0, 5)))]))), 
+                                Box::new(OpsTree::Leaf(Operand::Tokens(vec![
                                     Token::new(TokenKind::Ident("new".into()), Span::new(Position::new(0, 7), Position::new(0, 10))),
                                     Token::new(TokenKind::Group(Delimeter::Parens, vec![]), Span::new(Position::new(0, 10), Position::new(0, 12)))
-                                ]))
+                                ])))
                             ))
                         )), 
-                        Box::new(OpsTree::Leaf(vec![
+                        Box::new(OpsTree::Leaf(Operand::Tokens(vec![
                             Token::new(TokenKind::Ident("a".into()), Span::new(Position::new(0, 13), Position::new(0, 14))),
                             Token::new(TokenKind::Group(Delimeter::Parens, vec![]), Span::new(Position::new(0, 14), Position::new(0, 16)))
-                        ]))
+                        ])))
                     )),
-                    Box::new(OpsTree::Leaf(vec![Token::new(TokenKind::Literal(Literal::Int(3)), Span::new(Position::new(0, 17), Position::new(0, 18)))]))
+                    Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Literal(Literal::Int(3)), Span::new(Position::new(0, 17), Position::new(0, 18)))])))
                 )), 
                 Box::new(OpsTree::BinOp(OperatorKind::Slash, Span::new(Position::new(0, 22), Position::new(0, 28)), 
-                    Box::new(OpsTree::Leaf(vec![Token::new(TokenKind::Literal(Literal::Int(3)), Span::new(Position::new(0, 20), Position::new(0, 22)))])), 
-                    Box::new(OpsTree::Leaf(vec![Token::new(TokenKind::Ident("R".into()), Span::new(Position::new(0, 24), Position::new(0, 28)))]))
+                    Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Literal(Literal::Int(3)), Span::new(Position::new(0, 20), Position::new(0, 22)))]))), 
+                    Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Ident("R".into()), Span::new(Position::new(0, 24), Position::new(0, 28)))])))
                 ))
             );
         assert_eq!(ops_tree, reference);

@@ -67,7 +67,7 @@ impl Block {
     pub fn is_operator(&self) -> bool {
         matches!(self.tag, BlockTag::Operator(_))
     }
-
+    
     pub fn is_id_tagged(&self) -> bool {
         matches!(self.tag, BlockTag::Ident(_))
     }

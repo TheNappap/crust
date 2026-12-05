@@ -46,7 +46,9 @@ This is why a word like `true` on its own is a variable name, while `true!` is t
 ### Header
 
 The header is every token after the tag up to the first `:`, `=`, `;`, `=>`, newline or `{ … }`
-group. Inside an expression, operators also end the header.
+group. Inside an expression, and in a block that starts with an operator, operators also end the
+header. The exception is `::` right after a tagged block inside an expression, so `new Option::Some`
+in `x == new Option::Some` stays one header.
 
 ### Body
 

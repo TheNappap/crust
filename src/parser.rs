@@ -91,7 +91,7 @@ impl Parser {
     pub fn parse_expression(&self, tokens: Vec<Token>) -> Result<Expression> {
         let mut block_stream = BlockStream::from(tokens).collect_operators(true);
         let result = match block_stream.next().transpose()? {
-            Some(block) => parse_ops::parse_operators(block, &self),
+            Some(block) => self.parse_block_expression(block),
             None => return Ok(Expression::new(ExpressionKind::Void, Span::zero())),
         };
         assert!(block_stream.next().is_none());
@@ -135,6 +135,9 @@ impl Parser {
         if block.is_anonymous() {
             return self.parse_anonymous_block(block);
         }
+        if block.is_operator() && block.chain.is_some() {
+            return parse_ops::parse_operators(block, self);
+        }
 
         let expr = self.blockdefs.get(&block.tag, &block.span)?
             .parse_expression(block.span, block.header, block.body, self);
@@ -146,6 +149,9 @@ impl Parser {
     }
     
     pub fn parse_chained_block_expression(&self, block: Block, input: Expression) -> Result<Expression> {
+        if block.is_operator() {
+            return parse_ops::parse_chained_operators(block, input, self);
+        }
         let expr = self.blockdefs.get(&block.tag, &block.span)?
             .parse_chained_expression(block.span, block.header, block.body, input, self);
         match block.chain {
@@ -160,28 +166,28 @@ impl Parser {
 
         let mut tokens = block.header;
         assert!(!tokens.is_empty());
-        if tokens.len() > 1 {
-            return self.parse_expression(tokens);
-        }
-        
-        let expr = match tokens.remove(0).kind {
-            TokenKind::Tag(tag) => {
-                self.blockdefs.get(&BlockTag::from(tag.as_str()), &block.span)?
-                        .parse_expression(block.span, vec![], vec![], self)
+        let expr = if tokens.len() > 1 {
+            self.parse_expression(tokens)
+        } else {
+            match tokens.remove(0).kind {
+                TokenKind::Tag(tag) => {
+                    self.blockdefs.get(&BlockTag::from(tag.as_str()), &block.span)?
+                            .parse_expression(block.span, vec![], vec![], self)
+                }
+                TokenKind::Underscore => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
+                TokenKind::Ident(name) => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
+                TokenKind::Literal(literal) => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
+                TokenKind::Group(Delimeter::Parens, tokens) => self.parse_expression(tokens),
+                TokenKind::Group(Delimeter::Brackets, body) => {
+                    self.blockdefs.get(&BlockTag::from("array"), &block.span)?
+                            .parse_expression(block.span, body, vec![], self)
+                }
+                TokenKind::Group(Delimeter::Braces, body) => {
+                    self.blockdefs.get(&BlockTag::from("group"), &block.span)?
+                            .parse_expression(block.span, vec![], body, self)
+                }
+                _ => return block.span.syntax("Can't parse anonymous block.".into()),
             }
-            TokenKind::Underscore => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
-            TokenKind::Ident(name) => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
-            TokenKind::Literal(literal) => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
-            TokenKind::Group(Delimeter::Parens, tokens) => self.parse_expression(tokens),
-            TokenKind::Group(Delimeter::Brackets, body) => {
-                self.blockdefs.get(&BlockTag::from("array"), &block.span)?
-                        .parse_expression(block.span, body, vec![], self)
-            }
-            TokenKind::Group(Delimeter::Braces, body) => {
-                self.blockdefs.get(&BlockTag::from("group"), &block.span)?
-                        .parse_expression(block.span, vec![], body, self)
-            }
-            _ => return block.span.syntax("Can't parse anonymous block.".into()),
         };
         
         match block.chain {

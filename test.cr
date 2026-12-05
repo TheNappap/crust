@@ -171,6 +171,7 @@ fn basics() {
         return;
     }
     println "%s %i %i %i %i %i", "Operations:", 6/3, 5*6, 4+4, 34-35, 5*-4 - --9/3;
+    println "Left to right: %i %i %i %i", 10 - 4 - 3, 100 / 10 / 2, 2 - 3 + 4, .Data::new().a() - 8 - 70;
 
     println;
 }

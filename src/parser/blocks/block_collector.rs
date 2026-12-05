@@ -12,6 +12,11 @@ fn is_block_end_token(token: &TokenKind, collect_operators: bool) -> bool {
     ) || (collect_operators && token.is_operator())
 }
 
+fn starts_tagged_block(tokens: &[Token]) -> bool {
+    matches!(tokens, [Token { kind: TokenKind::Ident(_) | TokenKind::Tag(_), .. }, second, ..]
+        if !matches!(second.kind, TokenKind::Group(Delimeter::Parens | Delimeter::Brackets, _)))
+}
+
 pub struct BlockCollector {
     stream: FromVecStream,
     collect_operators: bool,
@@ -46,6 +51,9 @@ impl BlockCollector {
         } else { true };
 
         let tag = BlockTag::new(token.kind.clone());
+        if let Some(BlockTag::Operator(_)) = tag {
+            self.collect_operators = true;
+        }
         let block = match token.kind {
             TokenKind::Underscore if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
             TokenKind::Ident(_) if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
@@ -107,19 +115,31 @@ impl BlockCollector {
     }
 
     fn collect_block_header(&mut self) -> Result<(Vec<Token>, Option<Token>)> {
-        let tokens = self.stream
-            .peeking_take_while(|token| match token {
-                Ok(Token{kind, ..}) => !matches!(kind, TokenKind::Colon | TokenKind::Eq)
-                                                    && !is_block_end_token(kind, self.collect_operators),
-                Err(_) => true,
-            })
-            .try_collect()?;
+        let mut tokens: Vec<Token> = self.take_header_tokens()?;
+
+        // An operand like `new Option::Some` starts a tagged block, which needs the path to its data structure.
+        if self.collect_operators && starts_tagged_block(&tokens) {
+            while let Some(Ok(Token { kind: TokenKind::ColonColon, .. })) = self.stream.peek() {
+                tokens.push(self.stream.next().transpose()?.expect("token is already peeked"));
+                tokens.extend(self.take_header_tokens()?);
+            }
+        }
 
         if let Some(Ok(Token{kind:TokenKind::Colon | TokenKind::Eq, ..})) = self.stream.peek() {
             Ok((tokens, self.stream.next().transpose()?))
         } else {
             Ok((tokens, None))
         }
+    }
+
+    fn take_header_tokens(&mut self) -> Result<Vec<Token>> {
+        self.stream
+            .peeking_take_while(|token| match token {
+                Ok(Token{kind, ..}) => !matches!(kind, TokenKind::Colon | TokenKind::Eq)
+                                                    && !is_block_end_token(kind, self.collect_operators),
+                Err(_) => true,
+            })
+            .try_collect()
     }
 
     fn collect_body_and_chain(&mut self, header_token: Option<Token>) -> Result<(Vec<Token>, Option<Vec<Token>>)> {

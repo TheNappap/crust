@@ -6,25 +6,25 @@ use crate::{
     lexer::{Delimeter, Span, Token, TokenKind}, parser::{BinOpKind, BlockTag, Expression, ExpressionKind, OperatorKind, Parser, Type, UnOpKind}, utils::{ErrorKind, Result, ThrowablePosition}
 };
 
-pub mod dot;
-pub mod call;
-pub mod path;
-pub mod fn_def;
-pub mod print;
-pub mod assign;
-pub mod operators;
-pub mod returns;
-pub mod bools;
-pub mod conditional;
-pub mod loops;
-pub mod group;
-pub mod array;
-pub mod iter;
-pub mod iter_transforms;
-pub mod range;
-pub mod data;
-pub mod traits;
-pub mod pattern_match;
+mod dot;
+mod call;
+mod path;
+mod fn_def;
+mod print;
+mod assign;
+mod operators;
+mod returns;
+mod bools;
+mod conditional;
+mod loops;
+mod group;
+mod array;
+mod iter;
+mod iter_transforms;
+mod range;
+mod data;
+mod traits;
+mod pattern_match;
 
 pub trait BlockDefinition {
     fn id(&self) -> &str;
@@ -59,12 +59,12 @@ pub trait OperatorBlockDefintion : BlockDefinition {
         };
         Ok( ExpressionKind::UnOp(op_kind, Box::new(operand), Type::Inferred) )
     }
-    fn parse_binary_operator(&self, span: &Span, operand1: Expression, operand2: Expression, trailing_groups: Vec<TrailingGroup>) -> Result<ExpressionKind> {
+    fn parse_binary_operator(&self, span: &Span, left: Expression, right: Expression, trailing_groups: Vec<TrailingGroup>) -> Result<ExpressionKind> {
         assert!(trailing_groups.is_empty() || self.allow_trailing_groups());
         let Some(op_kind) = self.binary_operator() else {
             return span.syntax("Operator cannot be used as binary operator".into());
         };
-        Ok( ExpressionKind::BinOp(op_kind, Box::new(operand1), Box::new(operand2), Type::Inferred) )
+        Ok( ExpressionKind::BinOp(op_kind, Box::new(left), Box::new(right), Type::Inferred) )
     }
 
     fn allow_trailing_groups(&self) -> bool {
@@ -112,7 +112,7 @@ impl TrailingGroup {
         self.expressions
     }
 
-    fn collect_trailing_groups(tokens: &mut Vec<Token>, parser: &Parser, do_collect: bool) -> Result<Vec<Self>> {
+    pub fn collect_trailing_groups(tokens: &mut Vec<Token>, parser: &Parser, do_collect: bool) -> Result<Vec<Self>> {
         if !do_collect {
             return Ok(vec![]);
         }
@@ -133,80 +133,112 @@ impl TrailingGroup {
 }
 
 pub struct BlockDefinitions {
-    definitions: HashMap<BlockTag, Rc<dyn BlockDefinition>>,
+    named_blocks: HashMap<String, Rc<dyn BlockDefinition>>,
+    operators: HashMap<OperatorKind, Rc<dyn OperatorBlockDefintion>>,
 }
 
 impl BlockDefinitions {
     pub fn new() -> BlockDefinitions {
         BlockDefinitions {
-            definitions: HashMap::new(),
+            named_blocks: HashMap::new(),
+            operators: HashMap::new(),
         }
     }
 
     pub fn get(&self, tag: &BlockTag, span: &Span) -> Result<Rc<dyn BlockDefinition>> {
-        self.definitions
-            .get(tag)
-            .cloned()
-            .ok_or(span.error(ErrorKind::Syntax, format!("Definition for block not found: {}", tag)))
+        match tag {
+            BlockTag::Anonymous => return span.syntax("Can't search for an anonymous block".into()),
+            BlockTag::Ident(name) => {
+                self.named_blocks.get(name)
+                    .cloned()
+                    .ok_or(span.error(ErrorKind::Syntax, format!("Definition for block not found: {}", tag)))
+            }
+            BlockTag::Operator(operator_kind) => {
+                self.operators.get(operator_kind)
+                    .cloned()
+                    .map(|d| d as Rc<dyn BlockDefinition>)
+                    .ok_or(span.error(ErrorKind::Syntax, format!("Definition for operator not found: {}", tag)))
+            }
+        }
     }
 
-    pub fn add<T: BlockDefinition + Default + 'static>(&mut self) {
+    pub fn get_operator(&self, operator: &OperatorKind, span: &Span) -> Result<Rc<dyn OperatorBlockDefintion>> {
+        self.operators
+            .get(operator)
+            .cloned()
+            .ok_or(span.error(ErrorKind::Syntax, format!("Definition for operator not found: {}", operator)))
+    }
+
+    pub fn add_block<T: BlockDefinition + Default + 'static>(&mut self) {
         let definition: Rc<dyn BlockDefinition> = Rc::new(T::default());
-        let tag = definition.tag();
-        if self.definitions.contains_key(&tag) {
-            println!("Definition of block \"{}\" was overidden.", tag);
+        let name = match definition.tag() {
+            BlockTag::Ident(name) => name,
+            BlockTag::Operator(_) => panic!("Operator \"{}\" has to be added with `add_operator`", definition.id()),
+            BlockTag::Anonymous => panic!("Block \"{}\" can't be added with an anonymous tag", definition.id()),
+        };
+        if self.named_blocks.contains_key(&name) {
+            println!("Definition of block \"{}\" was overidden.", name);
         }
-        self.definitions
-            .insert(tag, definition);
+        self.named_blocks.insert(name, definition);
+    }
+
+    pub fn add_operator<T: OperatorBlockDefintion + Default + 'static>(&mut self) {
+        let definition: Rc<dyn OperatorBlockDefintion> = Rc::new(T::default());
+        let operator = definition.operator();
+        if self.operators.contains_key(&operator) {
+            println!("Definition of operator \"{}\" was overidden.", operator);
+        }
+        self.operators.insert(operator, definition);
     }
 }
 
 impl Default for BlockDefinitions {
     fn default() -> Self {
         let mut blockdefs = BlockDefinitions::new();
-        blockdefs.add::<dot::Dot>();
-        blockdefs.add::<call::Call>();
-        blockdefs.add::<path::PathBlock>();
-        blockdefs.add::<returns::Return>();
-        blockdefs.add::<returns::Forward>();
-        blockdefs.add::<fn_def::FnDef>();
-        blockdefs.add::<fn_def::Impl>();
-        blockdefs.add::<traits::TraitBlock>();
-        blockdefs.add::<data::Struct>();
-        blockdefs.add::<data::Enum>();
-        blockdefs.add::<data::New>();
-        blockdefs.add::<data::Field>();
-        blockdefs.add::<print::Print>();
-        blockdefs.add::<print::PrintLn>();
-        blockdefs.add::<assign::Let>();
-        blockdefs.add::<assign::Mut>();
-        blockdefs.add::<operators::Not>();
-        blockdefs.add::<operators::Add>();
-        blockdefs.add::<operators::Dash>();
-        blockdefs.add::<operators::Multiply>();
-        blockdefs.add::<operators::Divide>();
-        blockdefs.add::<operators::Equals>();
-        blockdefs.add::<operators::NotEquals>();
-        blockdefs.add::<operators::LessThan>();
-        blockdefs.add::<operators::LessEquals>();
-        blockdefs.add::<operators::GreatThan>();
-        blockdefs.add::<operators::GreatEquals>();
-        blockdefs.add::<bools::True>();
-        blockdefs.add::<bools::False>();
-        blockdefs.add::<conditional::If>();
-        blockdefs.add::<conditional::Else>();
-        blockdefs.add::<loops::While>();
-        blockdefs.add::<loops::For>();
-        blockdefs.add::<loops::Fold>();
-        blockdefs.add::<group::Group>();
-        blockdefs.add::<array::Array>();
-        blockdefs.add::<array::Index>();
-        blockdefs.add::<iter::Iter>();
-        blockdefs.add::<iter_transforms::Map>();
-        blockdefs.add::<iter_transforms::Filter>();
-        blockdefs.add::<range::Range>();
-        blockdefs.add::<pattern_match::Match>();
-        blockdefs.add::<pattern_match::Case>();
+        blockdefs.add_block::<call::Call>();
+        blockdefs.add_block::<returns::Return>();
+        blockdefs.add_block::<returns::Forward>();
+        blockdefs.add_block::<fn_def::FnDef>();
+        blockdefs.add_block::<fn_def::Impl>();
+        blockdefs.add_block::<traits::TraitBlock>();
+        blockdefs.add_block::<data::Struct>();
+        blockdefs.add_block::<data::Enum>();
+        blockdefs.add_block::<data::New>();
+        blockdefs.add_block::<data::Field>();
+        blockdefs.add_block::<print::Print>();
+        blockdefs.add_block::<print::PrintLn>();
+        blockdefs.add_block::<assign::Let>();
+        blockdefs.add_block::<assign::Mut>();
+        blockdefs.add_block::<bools::True>();
+        blockdefs.add_block::<bools::False>();
+        blockdefs.add_block::<conditional::If>();
+        blockdefs.add_block::<conditional::Else>();
+        blockdefs.add_block::<loops::While>();
+        blockdefs.add_block::<loops::For>();
+        blockdefs.add_block::<loops::Fold>();
+        blockdefs.add_block::<group::Group>();
+        blockdefs.add_block::<array::Array>();
+        blockdefs.add_block::<array::Index>();
+        blockdefs.add_block::<iter::Iter>();
+        blockdefs.add_block::<iter_transforms::Map>();
+        blockdefs.add_block::<iter_transforms::Filter>();
+        blockdefs.add_block::<pattern_match::Match>();
+        blockdefs.add_block::<pattern_match::Case>();
+
+        blockdefs.add_operator::<dot::Dot>();
+        blockdefs.add_operator::<path::PathBlock>();
+        blockdefs.add_operator::<operators::Not>();
+        blockdefs.add_operator::<operators::Add>();
+        blockdefs.add_operator::<operators::Dash>();
+        blockdefs.add_operator::<operators::Multiply>();
+        blockdefs.add_operator::<operators::Divide>();
+        blockdefs.add_operator::<operators::Equals>();
+        blockdefs.add_operator::<operators::NotEquals>();
+        blockdefs.add_operator::<operators::LessThan>();
+        blockdefs.add_operator::<operators::LessEquals>();
+        blockdefs.add_operator::<operators::GreatThan>();
+        blockdefs.add_operator::<operators::GreatEquals>();
+        blockdefs.add_operator::<range::Range>();
         blockdefs
     }
 }

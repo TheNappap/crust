@@ -388,6 +388,5 @@ From tightest to loosest binding:
 
 Parentheses override precedence: `(a + b) * c`.
 
-> [!NOTE]
-> Operators on the same level currently group from right to left, so `10 - 4 - 3` is
-> `10 - (4 - 3)` = `9`. Use parentheses to get left-to-right grouping: `(10 - 4) - 3`.
+Binary operators on the same level group from left to right, so `10 - 4 - 3` is
+`(10 - 4) - 3` = `3`.
