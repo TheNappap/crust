@@ -15,6 +15,10 @@ impl BlockDefinition for If {
         "if"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, _span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let condition = parser.parse_expression(header)?;
         let body = parser.iter_statement(body).try_collect()?;

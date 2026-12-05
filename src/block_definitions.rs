@@ -1,4 +1,4 @@
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::{HashMap, HashSet}, rc::Rc};
 
 use itertools::Itertools;
 
@@ -31,6 +31,13 @@ pub trait BlockDefinition {
     fn tag(&self) -> BlockTag {
         assert!(!self.id().is_empty());
         BlockTag::Ident(self.id().to_owned())
+    }
+
+    /// Whether the header after the tag can start with an operator, as in `return -1` (tag `return`,
+    /// header `-1`) or `if .f() { … }`. Inside an expression, the tag of such a block followed by an
+    /// operator then starts the block, instead of being read as a variable.
+    fn header_can_start_with_operator(&self) -> bool {
+        false
     }
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind>;
@@ -81,8 +88,10 @@ impl<T: OperatorBlockDefintion> BlockDefinition for T {
     }
 
     fn parse(&self, span: &Span, mut header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
-        assert!(body.is_empty());
-        let trailing_groups = TrailingGroup::collect_trailing_groups(&mut header, parser, self.allow_trailing_groups())?;
+        if !body.is_empty() {
+            return span.syntax("Operator can't have a body here".into());
+        }
+        let trailing_groups = TrailingGroup::collect_trailing_groups(&mut header, None, parser, self.allow_trailing_groups())?;
         let mut operands: Vec<_> = parser.iter_expression(header).try_collect()?;
         match operands.len() {
             1 => self.parse_unary_operator(span, operands.remove(0), trailing_groups),
@@ -92,8 +101,10 @@ impl<T: OperatorBlockDefintion> BlockDefinition for T {
     }
 
     fn parse_chained(&self, span: &Span, mut header: Vec<Token>, body: Vec<Token>, input: Expression, parser: &Parser) -> Result<ExpressionKind> {
-        assert!(body.is_empty());
-        let trailing_groups = TrailingGroup::collect_trailing_groups(&mut header, parser, self.allow_trailing_groups())?;
+        if !body.is_empty() {
+            return span.syntax("Operator can't have a body here".into());
+        }
+        let trailing_groups = TrailingGroup::collect_trailing_groups(&mut header, None, parser, self.allow_trailing_groups())?;
         let mut operands: Vec<_> = parser.iter_expression(header).try_collect()?;
         match operands.len() {
             1 => self.parse_binary_operator(span, input, operands.remove(0), trailing_groups),
@@ -112,12 +123,20 @@ impl TrailingGroup {
         self.expressions
     }
 
-    pub fn collect_trailing_groups(tokens: &mut Vec<Token>, parser: &Parser, do_collect: bool) -> Result<Vec<Self>> {
+    /// Collects the `(…)` and `[…]` groups at the end of `tokens`, and the braced `body` that follows
+    /// them. The returned groups are in reverse order, so the group right after the name is last.
+    pub fn collect_trailing_groups(tokens: &mut Vec<Token>, body: Option<Vec<Token>>, parser: &Parser, do_collect: bool) -> Result<Vec<Self>> {
         if !do_collect {
             return Ok(vec![]);
         }
 
         let mut trailing_groups = vec![];
+        if let Some(body) = body {
+            let expressions = parser.iter_parameter(body)
+                .map(|parameter| parameter.and_then(|(_, tokens)| parser.parse_expression(tokens)))
+                .try_collect()?;
+            trailing_groups.push(Self { delimeter: Delimeter::Braces, expressions });
+        }
         while let Some(Token { kind: TokenKind::Group(Delimeter::Brackets | Delimeter::Parens, _), .. }) = tokens.last() {
             let group = tokens.pop().unwrap();
             let group = match group.kind {
@@ -135,6 +154,18 @@ impl TrailingGroup {
 pub struct BlockDefinitions {
     named_blocks: HashMap<String, Rc<dyn BlockDefinition>>,
     operators: HashMap<OperatorKind, Rc<dyn OperatorBlockDefintion>>,
+}
+
+/// Whether `name` is a block whose header can start with an operator, see
+/// [`BlockDefinition::header_can_start_with_operator`].
+pub fn header_can_start_with_operator(name: &str) -> bool {
+    thread_local! {
+        static NAMES: HashSet<String> = BlockDefinitions::default().named_blocks.iter()
+            .filter(|(_, definition)| definition.header_can_start_with_operator())
+            .map(|(name, _)| name.clone())
+            .collect();
+    }
+    NAMES.with(|names| names.contains(name))
 }
 
 impl BlockDefinitions {

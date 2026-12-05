@@ -135,7 +135,7 @@ impl Parser {
         if block.is_anonymous() {
             return self.parse_anonymous_block(block);
         }
-        if block.is_operator() && block.chain.is_some() {
+        if block.is_operator() && (block.chain.is_some() || !block.body.is_empty()) {
             return parse_ops::parse_operators(block, self);
         }
 

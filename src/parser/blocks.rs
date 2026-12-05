@@ -50,12 +50,21 @@ impl BlockTag {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum BodyKind {
+    Empty,
+    Braced,
+    OneLine,
+    Assignment,
+}
+
 #[derive(Debug, PartialEq, Clone)]
 pub struct Block {
     pub tag: BlockTag,
     pub span: Span,
     pub header: Vec<Token>,
     pub body: Vec<Token>,
+    pub body_kind: BodyKind,
     pub chain: Option<Box<Block>>,
 }
 
@@ -78,7 +87,7 @@ impl Block {
                 Some(acc) => Some(acc.union(&t.span)),
                 None => Some(t.span.clone()),
             }).expect("Can't make anonymous block from empty token list");
-        Self { tag: BlockTag::Anonymous, span, header, body: vec![], chain: None }
+        Self { tag: BlockTag::Anonymous, span, header, body: vec![], body_kind: BodyKind::Empty, chain: None }
     }
 }
 
@@ -122,6 +131,7 @@ mod tests {
                         Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(4, 0), Position::new(4, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line3".to_string())), span: Span::new(Position::new(4, 17), Position::new(4, 25))},
                     ],
+                    body_kind: BodyKind::Braced,
                     chain: None,
                 },
                 Block {
@@ -136,6 +146,7 @@ mod tests {
                         Token{kind: TokenKind::Literal(Literal::String("one liner".to_string())), span: Span::new(Position::new(6, 22), Position::new(6, 34))},
                         Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(6, 34), Position::new(6, 35))},
                     ],
+                    body_kind: BodyKind::OneLine,
                     chain: None,
                 },
                 Block {
@@ -146,6 +157,7 @@ mod tests {
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(8, 11), Position::new(8, 13))},
                     ],
                     body: vec![],
+                    body_kind: BodyKind::Empty,
                     chain: None,
                 },
                 Block {
@@ -156,6 +168,7 @@ mod tests {
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(9, 17), Position::new(9, 19))},
                     ],
                     body: vec![],
+                    body_kind: BodyKind::Empty,
                     chain: None,
                 },
                 Block {
@@ -163,6 +176,7 @@ mod tests {
                     span: Span::new(Position::new(10, 0), Position::new(10, 31)),
                     header: vec![Token{kind: TokenKind::Literal(Literal::String("print statement".to_string())), span: Span::new(Position::new(10, 13), Position::new(10, 31))}],
                     body: vec![],
+                    body_kind: BodyKind::Empty,
                     chain: None,
                 },
             ];
@@ -198,6 +212,7 @@ mod tests {
                         Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(1, 16), Position::new(1, 22))},
                         Token{kind: TokenKind::Literal(Literal::String("Line1.0".to_string())), span: Span::new(Position::new(1, 22), Position::new(1, 32))},
                     ],
+                    body_kind: BodyKind::OneLine,
                     chain: Some(Box::new(Block {
                         tag: BlockTag::from("else"),
                         span: Span::new(Position::new(2, 0), Position::new(2, 30)),
@@ -207,6 +222,7 @@ mod tests {
                             Token{kind: TokenKind::Literal(Literal::String("Line1.1".to_string())), span: Span::new(Position::new(2, 19), Position::new(2, 29))},
                             Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(2, 29), Position::new(2, 30))},
                         ],
+                        body_kind: BodyKind::OneLine,
                         chain: None,
                     })),
                 },
@@ -218,6 +234,7 @@ mod tests {
                         Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(5, 0), Position::new(5, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line2.0".to_string())), span: Span::new(Position::new(5, 17), Position::new(5, 27))},
                     ],
+                    body_kind: BodyKind::Braced,
                     chain: Some(Box::new(Block {
                         tag: BlockTag::from("else"),
                         span: Span::new(Position::new(6, 9), Position::new(7, 27)),
@@ -226,6 +243,7 @@ mod tests {
                             Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(7, 0), Position::new(7, 17))},
                             Token{kind: TokenKind::Literal(Literal::String("Line2.1".to_string())), span: Span::new(Position::new(7, 17), Position::new(7, 27))},
                         ],
+                        body_kind: BodyKind::Braced,
                         chain: None,
                     })),
                 },
@@ -238,6 +256,7 @@ mod tests {
                         Token { kind: TokenKind::Literal(Literal::Int(2)), span: Span::new(Position::new(10, 16), Position::new(10, 17)) },
                     ],
                     body: vec![],
+                    body_kind: BodyKind::Empty,
                     chain: Some( Box::new(Block {
                         tag: BlockTag::from("map"),
                         span: Span::new(Position::new(10, 20), Position::new(10, 31)),
@@ -247,6 +266,7 @@ mod tests {
                             Token { kind: TokenKind::Plus, span: Span::new(Position::new(10, 29), Position::new(10, 30)) }, 
                             Token { kind: TokenKind::Literal(Literal::Int(1)), span: Span::new(Position::new(10, 30), Position::new(10, 31)) }
                         ],
+                        body_kind: BodyKind::OneLine,
                         chain: Some( Box::new(Block { 
                             tag: BlockTag::from("filter"),
                             span: Span::new(Position::new(11, 0), Position::new(11, 35)), 
@@ -256,6 +276,7 @@ mod tests {
                                 Token { kind: TokenKind::Less, span: Span::new(Position::new(11, 31), Position::new(11, 33)) }, 
                                 Token { kind: TokenKind::Literal(Literal::Int(3)), span: Span::new(Position::new(11, 33), Position::new(11, 35)) }
                             ],
+                            body_kind: BodyKind::OneLine,
                             chain: Some( Box::new(Block { 
                                 tag: BlockTag::from("for"),
                                 span: Span::new(Position::new(12, 0), Position::new(12, 48)), 
@@ -269,6 +290,7 @@ mod tests {
                                     },
                                     Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(12, 47), Position::new(12, 48))},
                                 ],
+                                body_kind: BodyKind::OneLine,
                                 chain: None,
                             })),
                         })),
@@ -281,6 +303,14 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn body_kinds() -> Result<()> {
+        let kinds: Vec<_> = BlockStream::from("let x = 5;\nif a: b;\nif a { b }\nprint a;").map_ok(|block| block.body_kind).try_collect()?;
+        assert_eq!(kinds, vec![BodyKind::Assignment, BodyKind::OneLine, BodyKind::Braced, BodyKind::Empty]);
+        let block = BlockStream::from(".P{x: 1}").collect_operators(true).next().expect("Should form a block")?;
+        assert_eq!(block.body_kind, BodyKind::Braced);
+        Ok(())
+    }
     #[test]
     fn semicolon_ends_chain() -> Result<()> {
         let blocks: Vec<Block> = BlockStream::from("new P{x: 1};\nif a { 1 }; else { 2 }\nif a { 1 } else { 2 }").try_collect()?;

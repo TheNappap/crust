@@ -13,6 +13,10 @@ impl BlockDefinition for Match {
         "match"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let match_value = parser.parse_expression(header)?;
         let cases = parser.iter_block(body)

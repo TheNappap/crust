@@ -2,7 +2,7 @@ use std::iter::once;
 
 use itertools::Itertools;
 
-use crate::{lexer::{Delimeter, Span, Token, TokenKind}, parser::blocks::{Block, BlockTag, FromVecStream, block_stream::BlockStream, block_tokens::BlockTokenStream, from_vec_stream}, utils::{Result, ThrowablePosition}};
+use crate::{block_definitions::header_can_start_with_operator, lexer::{Delimeter, Span, Token, TokenKind}, parser::blocks::{Block, BlockTag, BodyKind, FromVecStream, block_stream::BlockStream, block_tokens::BlockTokenStream, from_vec_stream}, utils::{Result, ThrowablePosition}};
 
 
 fn is_block_end_token(token: &TokenKind, collect_operators: bool) -> bool {
@@ -56,7 +56,7 @@ impl BlockCollector {
         }
         let block = match token.kind {
             TokenKind::Underscore if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
-            TokenKind::Ident(_) if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
+            TokenKind::Ident(ref name) if peeked_is_operator_or_none && !header_can_start_with_operator(name) => self.collect_anonymous_block(vec![token])?,
             TokenKind::Tag(_) if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
             TokenKind::Literal(_) => self.collect_anonymous_block(vec![token])?,
             TokenKind::Group(Delimeter::Parens, tokens) => self.collect_anonymous_block(tokens)?,
@@ -81,7 +81,7 @@ impl BlockCollector {
             Some(block.map(Box::new))
         }).transpose()?;
         assert!(self.stream.next().is_none());
-        Ok(Block { tag, span, header, body, chain })
+        Ok(Block { tag, span, header, body, body_kind: BodyKind::Empty, chain })
     }
 
     fn collect_tagged_block(&mut self, tag: BlockTag, tag_span: Span) -> Result<Block> {
@@ -104,6 +104,13 @@ impl BlockCollector {
         if body.len() == 1 && let Some(Token { kind: TokenKind::Semicolon, .. }) = body.last() {
             body.clear();
         }
+
+        let body_kind = match header_token.map(|token| token.kind) {
+            Some(TokenKind::Eq) => BodyKind::Assignment,
+            Some(_) => BodyKind::OneLine,
+            None if body.is_empty() => BodyKind::Empty,
+            None => BodyKind::Braced,
+        };
         
         let span = match (&header[..], &body[..]) {
             ([..], [.., last]) => tag_span.union(&last.span),
@@ -111,7 +118,7 @@ impl BlockCollector {
             ([], []) => tag_span.clone(),
         };
         assert!(self.stream.next().is_none());
-        Ok(Block { tag, span, header, body, chain })
+        Ok(Block { tag, span, header, body, body_kind, chain })
     }
 
     fn collect_block_header(&mut self) -> Result<(Vec<Token>, Option<Token>)> {

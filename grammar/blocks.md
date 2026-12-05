@@ -43,6 +43,11 @@ The first token of a block decides what kind of block it is:
 
 This is why a word like `true` on its own is a variable name, while `true!` is the boolean block.
 
+Inside an expression, an `IDENT` followed by an operator is normally a variable, as in `x - 1`. The
+exception are the tags of blocks whose header can start with an operator: `return`, `if`, `while`,
+`match`, `iter`, `mut`, `print` and `println`. In `return -1`, `return` is the tag and `-1` is the
+header, so it starts a `return` block instead of subtracting 1 from a variable `return`.
+
 ### Header
 
 The header is every token after the tag up to the first `:`, `=`, `;`, `=>`, newline or `{ … }`
@@ -59,6 +64,9 @@ What follows the header determines the body:
   `{ … }` group, that group is part of the body, as in `for i: if i == 1 { … }`.
 - **`=`**: everything up to the end of the statement. Used by `let` and `mut`.
 - Nothing: the block has no body (`return x;`, `println "hi";`, `fn sig(self) -> int;`).
+
+An operator block can only have a `{ … }` body. It's the field list of a struct, as in `.Data{a: 1}`,
+and is handled like the `(…)` and `[…]` groups after a name.
 
 ### Chains
 

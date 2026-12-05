@@ -11,6 +11,10 @@ impl BlockDefinition for Iter {
         "iter"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, _: &Span, header: Vec<Token>, _: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let iter = parser.parse_expression(header)?;
         Ok(ExpressionKind::Iter(Box::new(iter), vec![], 0))

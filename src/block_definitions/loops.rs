@@ -16,6 +16,10 @@ impl BlockDefinition for While {
         "while"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, _: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let condition = parser.parse_expression(header)?;
         let body = parser.iter_statement(body).try_collect()?;

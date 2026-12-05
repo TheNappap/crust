@@ -43,6 +43,10 @@ impl BlockDefinition for Mut {
         "mut"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let mut operands: Vec<_> = parser.iter_expression(header).try_collect()?;
         if operands.len() != 1 {

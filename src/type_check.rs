@@ -487,7 +487,7 @@ mod tests {
     #[test]
     fn mut_array_elements() -> Result<()> {
         check("let arr = [[1, 2], [3, 4]];\nlet i = 1;\nmut .arr[i][0] = 5;\nmut .arr[0] = [6, 7];")?;
-        check("let data = new Data{arr: [1, 2]};\nmut .data.arr[1] = 3;")
+        check("let data = .Data{arr: [1, 2]};\nmut .data.arr[1] = 3;")
     }
 
     #[test]
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn mut_field_of_array_element() -> Result<()> {
-        check("let ds = [new Data{arr: [1, 2]}, new Data{arr: [3, 4]}];\nmut .ds[1].arr[0] = 5;")
+        check("let ds = [.Data{arr: [1, 2]}, .Data{arr: [3, 4]}];\nmut .ds[1].arr[0] = 5;")
     }
 
     #[test]
@@ -524,8 +524,8 @@ mod tests {
     #[test]
     fn unsupported_comparisons() {
         assert!(check("let a = [1] < [2];").is_err());
-        assert!(check("let d = new Data{arr: [1, 2]};\nlet a = d == d;").is_err());
-        assert!(check("let d = new Data{arr: [1, 2]};\nlet a = [d] == [d];").is_err());
+        assert!(check("let d = .Data{arr: [1, 2]};\nlet a = d == d;").is_err());
+        assert!(check("let d = .Data{arr: [1, 2]};\nlet a = [d] == [d];").is_err());
     }
 
     #[test]

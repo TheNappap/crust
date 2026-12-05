@@ -18,6 +18,10 @@ impl BlockDefinition for Print {
         "print"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         parse_print(span, header, body, parser, None)
     }
@@ -34,6 +38,10 @@ pub struct PrintLn;
 impl BlockDefinition for PrintLn {
     fn id(&self) -> &str {
         "println"
+    }
+
+    fn header_can_start_with_operator(&self) -> bool {
+        true
     }
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {

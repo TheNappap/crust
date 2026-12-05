@@ -6,7 +6,7 @@ struct Data {
 
 impl Data {
     fn new() -> Data {
-        return new Data{a: 88, b: 99, arr: [65,66]};
+        return .Data{a: 88, b: 99, arr: [65,66]};
     }
 
     fn a(self) -> int {
@@ -50,14 +50,14 @@ fn main() {
     .basics(); 
     .loops_and_arrays();
     .groups();
-    .custom_data(new Data{a: 15, b: 41, arr: [2,3]});
+    .custom_data(.Data{a: 15, b: 41, arr: [2,3]});
     .impl_blocks();
     .pattern_matching();
 }
 
 fn pattern_matching() {
     println "Pattern matching:";
-    let opt = new Option::Some;
+    let opt = .Option::Some;
     match opt {
         case Option::Some: println "matched Some!";
         case Option::None: println "matched None!";
@@ -72,7 +72,7 @@ fn impl_blocks() {
     println "method call a(): %i", .Data::new().a();
     println "static fn data member b: %i", .Data::new().b;
 
-    let option = new Option::Some;
+    let option = .Option::Some;
     println "What is this? %s", option.some_func();
 
     let data = .Data::new();
@@ -90,11 +90,11 @@ fn custom_data(data: Data) {
     println "custom data member b: %i", data.b;
     println "custom data member arr: [%i, %i]", data.arr;
 
-    let variant = new Option::None;
+    let variant = .Option::None;
     println "enum variant None: %i", variant;
-    mut variant = new Option::Some;
+    mut variant = .Option::Some;
     println "enum variant Some: %i", variant;
-    if variant == new Option::Some {
+    if variant == .Option::Some {
         println "if enum variant Some: %i", variant;
     }
 

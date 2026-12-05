@@ -2,7 +2,7 @@
 use core::fmt;
 use std::{iter::Peekable, vec::IntoIter};
 
-use crate::{block_definitions::TrailingGroup, lexer::{Span, Token, TokenKind}, parser::{Expression, Parser, blocks::{Block, BlockTag}}, utils::{Result, ThrowablePosition}};
+use crate::{block_definitions::TrailingGroup, lexer::{Span, Token, TokenKind}, parser::{Expression, Parser, blocks::{Block, BlockTag, BodyKind}}, utils::{Result, ThrowablePosition}};
 
 impl TokenKind {
     pub fn is_operator(&self) -> bool {
@@ -119,13 +119,14 @@ fn parse_items(items: Vec<OpsItem>, rest: Option<Block>, span: Span, parser: &Pa
 #[derive(Debug, PartialEq, Clone)]
 enum Operand {
     Tokens(Vec<Token>),
+    WithBody(Vec<Token>, Vec<Token>),
     Parsed(Expression),
 }
 
 impl Operand {
     fn span(&self) -> Span {
         match self {
-            Operand::Tokens(tokens) => tokens[0].span.clone(),
+            Operand::Tokens(tokens) | Operand::WithBody(tokens, _) => tokens[0].span.clone(),
             Operand::Parsed(expr) => expr.span.clone(),
         }
     }
@@ -134,13 +135,22 @@ impl Operand {
         match self {
             Operand::Tokens(tokens) if tokens.is_empty() => operator_span.syntax("Expected an operand".into()),
             Operand::Tokens(tokens) => parser.parse_anonymous_block(Block::anonymous_block(tokens)),
+            Operand::WithBody(..) => operator_span.syntax("A `{…}` body can only follow a struct name, as in `.Name{…}`".into()),
             Operand::Parsed(expr) => Ok(expr),
         }
     }
 
     fn take_trailing_groups(&mut self, parser: &Parser, do_collect: bool) -> Result<Vec<TrailingGroup>> {
         match self {
-            Operand::Tokens(tokens) => TrailingGroup::collect_trailing_groups(tokens, parser, do_collect),
+            Operand::Tokens(tokens) => TrailingGroup::collect_trailing_groups(tokens, None, parser, do_collect),
+            Operand::WithBody(..) if !do_collect => Ok(vec![]),
+            Operand::WithBody(tokens, body) => {
+                let mut tokens = std::mem::take(tokens);
+                let body = std::mem::take(body);
+                let trailing_groups = TrailingGroup::collect_trailing_groups(&mut tokens, Some(body), parser, do_collect)?;
+                *self = Operand::Tokens(tokens);
+                Ok(trailing_groups)
+            }
             Operand::Parsed(_) => Ok(vec![]),
         }
     }
@@ -163,15 +173,16 @@ impl OpsItem {
                 return Ok((items, Some(block)));
             }
             next = block.chain.take().map(|chain| *chain);
-            if !block.body.is_empty() {
-                return block.span.syntax("Operator can't be followed by a block body".into());
-            }
             match block.tag {
                 BlockTag::Anonymous => items.push(OpsItem::Operand(Operand::Tokens(block.header))),
                 BlockTag::Operator(kind) => {
-                    items.push(OpsItem::Operator(kind, block.span));
-                    if !block.header.is_empty() {
-                        items.push(OpsItem::Operand(Operand::Tokens(block.header)));
+                    items.push(OpsItem::Operator(kind, block.span.clone()));
+                    match (block.body_kind, block.header.is_empty()) {
+                        (BodyKind::Empty, true) => {}
+                        (BodyKind::Empty, false) => items.push(OpsItem::Operand(Operand::Tokens(block.header))),
+                        (BodyKind::Braced, false) => items.push(OpsItem::Operand(Operand::WithBody(block.header, block.body))),
+                        (BodyKind::Braced, true) => return block.span.syntax("Expected a name before the `{…}` body".into()),
+                        (BodyKind::OneLine | BodyKind::Assignment, _) => return block.span.syntax("An operator can only have a `{…}` body".into()),
                     }
                 }
                 BlockTag::Ident(_) => unreachable!(),
@@ -280,6 +291,7 @@ mod tests {
         match tree {
             OpsTree::Leaf(Operand::Tokens(tokens)) if tokens.len() == 1 => token(&tokens[0]),
             OpsTree::Leaf(Operand::Tokens(tokens)) => format!("[{}]", tokens.iter().map(token).collect::<Vec<_>>().join(" ")),
+            OpsTree::Leaf(Operand::WithBody(tokens, _)) => format!("[{} {{…}}]", tokens.iter().map(token).collect::<Vec<_>>().join(" ")),
             OpsTree::Leaf(Operand::Parsed(_)) => "<expr>".into(),
             OpsTree::UnOp(kind, _, operand) => format!("({} {})", kind, to_s_expr(operand)),
             OpsTree::BinOp(kind, _, left, right) => format!("({} {} {})", kind, to_s_expr(left), to_s_expr(right)),
@@ -309,6 +321,19 @@ mod tests {
         };
         assert!(matches!(left.kind, ExpressionKind::UnOp(UnOpKind::Neg, _, _)));
         assert!(matches!(right.kind, ExpressionKind::Literal(Literal::Int(2))));
+        Ok(())
+    }
+
+    #[test]
+    fn keyword_followed_by_operator() -> Result<()> {
+        use crate::parser::{BinOpKind, ExpressionKind};
+        let parse = |s: &str| -> Result<ExpressionKind> {
+            let block = BlockStream::from(s).collect_operators(true).next().expect("Should form a block")?;
+            Ok(Parser::new().parse_block_expression(block)?.kind)
+        };
+        assert!(matches!(parse("return -1")?, ExpressionKind::Return(_)));
+        assert!(matches!(parse("if .g() { 1 } else { 2 }")?, ExpressionKind::If(..)));
+        assert!(matches!(parse("x - 1")?, ExpressionKind::BinOp(BinOpKind::Sub, ..)));
         Ok(())
     }
 

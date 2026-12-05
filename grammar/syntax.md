@@ -285,7 +285,7 @@ primary    = INT | FLOAT | STRING | IDENT | "_"
            | "(" , expression , ")"
            | "[" , [ args ] , "]"              (* array literal *)
            | "{" , statements , "}"            (* block expression *)
-           | new
+           | construct
            | if | match | iter ;
 
 args       = expression , { "," , expression } ;
@@ -299,10 +299,11 @@ args       = expression , { "," , expression } ;
 
 ### The dot operator
 
-The `.` operator is used for function calls, method calls, field access and array indexing.
+The `.` operator is used for function calls, method calls, field access, array indexing and
+constructing values.
 It comes in two forms:
 
-- **Prefix** `.name`: refers to a function or variable in the current scope.
+- **Prefix** `.name`: refers to a function, variable or type in the current scope.
 - **Binary** `value.name`: refers to a method or field of `value`.
 
 The right operand of `.` can be followed by an argument list `(…)`, which makes it a call, and
@@ -312,6 +313,8 @@ by any number of indexes `[…]`, which are applied to the result.
 | --- | --- |
 | `.f(a, b)` | Call the function `f` |
 | `.Type::f(a)` | Call the associated function `f` of `Type` |
+| `.Data{a: 1}` | Construct a struct, see [constructing values](#constructing-values) |
+| `.Enum::Variant` | Construct an enum value |
 | `.x` | The variable `x` (the same as plain `x`) |
 | `.arr[i]`, `.arr[i][j]` | Index the array variable `arr` |
 | `value.m(a)` | Call method `m` with `value` as `self` |
@@ -349,16 +352,18 @@ any other index outside the array stops the program at runtime.
 ### Constructing values
 
 ```ebnf
-new = "new" , IDENT , "{" , [ IDENT , ":" , expression , { "," , IDENT , ":" , expression } ] , "}"
-    | "new" , IDENT , "::" , IDENT ;
+construct = ( "." | "new" ) , IDENT , "{" , [ field , { "," , field } ] , "}"
+          | ( "." | "new" ) , IDENT , "::" , IDENT ;
+field     = IDENT , ":" , expression ;
 ```
 
 ```rust
-let d = new Data{a: 1, b: 2, arr: [3, 4]};
-let o = new Option::Some;
+let d = .Data{a: 1, b: 2, arr: [3, 4]};
+let o = .Option::Some;
 ```
 
-Struct fields must be listed in the order they are declared. The field names aren't checked.
+The `.` form is preferred; `new Data{…}` and `new Option::Some` do the same. Struct fields must be
+listed in the order they are declared. The field names aren't checked.
 
 ### Operators
 

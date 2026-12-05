@@ -25,7 +25,7 @@ impl Point {
 }
 
 fn main() {
-    let p = new Point{x: 3, y: 4}
+    let p = .Point{x: 3, y: 4}
     println "sum: %i", p.sum();
 
     let total = iter 1..6

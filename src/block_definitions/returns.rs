@@ -14,6 +14,10 @@ impl BlockDefinition for Return {
         "return"
     }
 
+    fn header_can_start_with_operator(&self) -> bool {
+        true
+    }
+
     fn parse(&self, span: &Span, mut header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         if !body.is_empty() {
             header.push(Token::new(TokenKind::Group(Delimeter::Braces, body), span.clone()));
