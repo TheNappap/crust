@@ -22,7 +22,7 @@ chain     = [ "=>" ] , block ;
 ```text
  tag    header           body
  ───   ──────────   ─────────────────────
- fn    plus(a: Int)  { a + 1 }
+ fn    plus(a: int)  { a + 1 }
 
  let   x             = 5 * 2;
 
@@ -56,7 +56,7 @@ What follows the header determines the body:
 - **`:`**: a one-line body. It runs until the next `;`, `=>` or newline. If the body ends in a
   `{ … }` group, that group is part of the body, as in `for i: if i == 1 { … }`.
 - **`=`**: everything up to the end of the statement. Used by `let` and `mut`.
-- Nothing: the block has no body (`return x;`, `println "hi";`, `fn sig(self) -> Int;`).
+- Nothing: the block has no body (`return x;`, `println "hi";`, `fn sig(self) -> int;`).
 
 ### Chains
 
@@ -98,7 +98,7 @@ The last statement of a body is the value of that body when it does not end with
 functions return implicitly and how block expressions produce a value:
 
 ```rust
-fn double(x: Int) -> Int {
+fn double(x: int) -> int {
     x * 2                   // returned
 }
 

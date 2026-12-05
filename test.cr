@@ -1,7 +1,7 @@
 struct Data {
-    a: Int,
-    b: Int,
-    arr: [Int;2],
+    a: int,
+    b: int,
+    arr: [int;2],
 }
 
 impl Data {
@@ -9,20 +9,20 @@ impl Data {
         return new Data{a: 88, b: 99, arr: [65,66]}
     }
 
-    fn a(self) -> Int {
+    fn a(self) -> int {
         return self.a;
     }
 }
 
 trait Num {
-    fn num() -> Int;
-    fn double_num(self) -> Int {
+    fn num() -> int;
+    fn double_num(self) -> int {
         return self.num() * self.num();
     }
 }
 
 impl Num for Data {
-    fn num(self) -> Int {
+    fn num(self) -> int {
         return self.a + self.b;
     }
 }
@@ -33,12 +33,12 @@ enum Option {
 }
 
 impl Option {
-    fn some_func(self) -> String {
+    fn some_func(self) -> string {
         return "ENUM METHOD!";
     }
 }
 
-fn print_bool(bool: Bool) -> String {
+fn print_bool(bool: bool) -> string {
     if bool {
         "true"
     } else {
@@ -175,6 +175,6 @@ fn basics() {
     println;
 }
 
-fn plus_one(a: Int, b: Int) -> Int {
+fn plus_one(a: int, b: int) -> int {
     a + b + 1
 }

@@ -37,10 +37,10 @@ impl Type {
 
     pub fn name(&self) -> String {
         match self {
-            Type::Int => "Int".into(),
-            Type::Float => "Float".into(),
-            Type::Bool => "Bool".into(),
-            Type::String => "String".into(),
+            Type::Int => "int".into(),
+            Type::Float => "float".into(),
+            Type::Bool => "bool".into(),
+            Type::String => "string".into(),
             Type::Range(_) => "Range".into(),
             Type::Void => "Void".into(),
             Type::Never => "Never".into(),
@@ -58,10 +58,10 @@ impl Type {
         use TokenKind::*;
         let ty = match token.kind {
             Ident(ty) => match ty.as_str() {
-                "Int" => Type::Int,
-                "Float" => Type::Float,
-                "String" => Type::String,
-                "Bool" => Type::Bool,
+                "int" => Type::Int,
+                "float" => Type::Float,
+                "string" => Type::String,
+                "bool" => Type::Bool,
                 name => Type::Named(name.to_owned())
             }
             Group(Delimeter::Brackets, tokens) => {

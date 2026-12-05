@@ -14,12 +14,12 @@ Source files are type checked and compiled to native machine code with
 
 ```rust
 struct Point {
-    x: Int,
-    y: Int,
+    x: int,
+    y: int,
 }
 
 impl Point {
-    fn sum(self) -> Int {
+    fn sum(self) -> int {
         self.x + self.y
     }
 }
@@ -40,7 +40,7 @@ fn main() {
 
 ## Features
 
-- Primitive types `Int`, `Float`, `Bool` and `String`, plus fixed-size arrays `[T; N]`
+- Primitive types `int`, `float`, `bool` and `string`, plus fixed-size arrays `[T; N]`
 - Functions with implicit returns, nested functions and one-line bodies (`fn f(): …;`)
 - `struct`s, `enum`s, `impl` blocks, methods and `trait`s with default methods
 - `if`/`else`, `while` and `match`/`case` pattern matching on enums

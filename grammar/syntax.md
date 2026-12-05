@@ -25,18 +25,18 @@ A program needs a `fn main()`.
 ## Types
 
 ```ebnf
-type = "Int" | "Float" | "Bool" | "String"
+type = "int" | "float" | "bool" | "string"
      | "[" , type , ";" , INT , "]"        (* fixed-size array *)
      | IDENT ;                             (* struct or enum name *)
 ```
 
 | Type | Description |
 | --- | --- |
-| `Int` | 64-bit signed integer |
-| `Float` | 64-bit floating point number |
-| `Bool` | `true!` or `false!` |
-| `String` | String literal |
-| `[T; N]` | Array of `N` values of type `T`, for example `[Int; 2]` |
+| `int` | 64-bit signed integer |
+| `float` | 64-bit floating point number |
+| `bool` | `true!` or `false!` |
+| `string` | String literal |
+| `[T; N]` | Array of `N` values of type `T`, for example `[int; 2]` |
 | `Name` | A user-defined `struct` or `enum` |
 
 Local variables are inferred and can't be annotated.
@@ -53,7 +53,7 @@ param      = IDENT , ":" , type
 ```
 
 ```rust
-fn add(a: Int, b: Int) -> Int {
+fn add(a: int, b: int) -> int {
     a + b
 }
 
@@ -74,8 +74,8 @@ field  = IDENT , ":" , type ;
 
 ```rust
 struct Data {
-    a: Int,
-    arr: [Int; 2],
+    a: int,
+    arr: [int; 2],
 }
 ```
 
@@ -115,14 +115,14 @@ An `impl Trait for Type` block has to implement every signature and can't add ot
 
 ```rust
 trait Num {
-    fn num() -> Int;
-    fn double_num(self) -> Int {
+    fn num() -> int;
+    fn double_num(self) -> int {
         return self.num() * self.num();
     }
 }
 
 impl Num for Data {
-    fn num(self) -> Int {
+    fn num(self) -> int {
         return self.a + self.b;
     }
 }
@@ -164,9 +164,9 @@ adds a newline, and `println;` prints an empty line.
 
 | Specifier | Type |
 | --- | --- |
-| `%i` | `Int`, `Bool`, enums |
-| `%f`, `%.2f` | `Float` |
-| `%s` | `String` |
+| `%i` | `int`, `bool`, enums |
+| `%f`, `%.2f` | `float` |
+| `%s` | `string` |
 
 An array argument passes all of its elements: `println "[%i, %i]", data.arr;`.
 
@@ -362,12 +362,12 @@ Struct fields must be listed in the order they are declared. The field names are
 
 | Operator | Operands | Meaning |
 | --- | --- | --- |
-| `-x` | `Int`, `Float` | Negation |
-| `!x` | `Bool` | Logical not |
-| `+` | `Int`, `Float`, `String` | Addition, or concatenation for strings |
-| `-` `*` `/` | `Int`, `Float` | Arithmetic |
-| `==` `!=` | `Int`, `Float`, enums | Equality |
-| `<` `<=` `>` `>=` | `Int`, `Float`, enums | Comparison |
+| `-x` | `int`, `float` | Negation |
+| `!x` | `bool` | Logical not |
+| `+` | `int`, `float`, `string` | Addition, or concatenation for strings |
+| `-` `*` `/` | `int`, `float` | Arithmetic |
+| `==` `!=` | `int`, `float`, enums | Equality |
+| `<` `<=` `>` `>=` | `int`, `float`, enums | Comparison |
 | `a..b` | Integer literals | Range from `a` up to, but not including, `b` |
 | `a::b` | Names | Path, as in `Type::function` or `Enum::Variant` |
 
