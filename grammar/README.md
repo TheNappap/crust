@@ -41,6 +41,7 @@ fn name(): statement;
 let name = expression;
 mut name = expression;            // reassign
 mut name.field = expression;      // reassign a field
+mut .name[index] = expression;    // reassign an array element
 print "format %i", args…;
 println "format %s", args…;
 return expression;

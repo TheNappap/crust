@@ -85,6 +85,7 @@ fn custom_data(data: Data) {
     println "Custom data:";
 
     mut data.b = 333;
+    mut .data.arr[1] = 4;
     println "custom data member a: %i", data.a;
     println "custom data member b: %i", data.b;
     println "custom data member arr: [%i, %i]", data.arr;
@@ -123,7 +124,10 @@ fn loops_and_arrays() {
     }
 
     let arr = [[2,3],[4,5],[6,7]];
-    //mut .arr[1] = 12; //TODO
+    let row = 1;
+    mut .arr[row] = [8,9];
+    mut .arr[2][1] = 12;
+    println "array[1][0]: %i", .arr[1][0];
     println "array[2][1]: %i", .arr[2][1];
     println "Data.arr[0]: %i", .Data::new().arr[0];
 

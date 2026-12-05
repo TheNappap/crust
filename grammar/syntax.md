@@ -139,17 +139,22 @@ statement = let | mut | print | return | call
 ### Variables
 
 ```ebnf
-let = "let" , IDENT , "=" , expression ;
-mut = "mut" , IDENT , [ "." , IDENT ] , "=" , expression ;
+let             = "let" , IDENT , "=" , expression ;
+mut             = "mut" , assignable_item , "=" , expression ;
+assignable_item = ( IDENT | "." , IDENT , { "[" , expression , "]" } )
+                , { "." , IDENT , { "[" , expression , "]" } } ;
 ```
 
-`let` declares a variable. `mut` assigns a new value to an existing variable or to one of its
-fields:
+`let` declares a variable. `mut` assigns a new value to an existing variable, one of its fields or
+an array element. The new value must have the same type:
 
 ```rust
 let count = 0;
 mut count = count + 1;
 mut data.b = 333;
+mut .arr[1] = 12;
+mut .grid[i][0] = 5;
+mut .data.arr[1] = 4;
 ```
 
 ### Printing
@@ -334,10 +339,11 @@ data.double_num() * 2     // `.` binds tighter than arithmetic
 The `(…)` arguments and `[…]` indexes belong to the `.` right before them. Since `::` binds tighter
 than `.` (see [precedence](#operator-precedence)), `.Type::f()` calls the path `Type::f`.
 
+Indexes must be an `int` within the array. A literal index outside the array is a type error, and
+any other index outside the array stops the program at runtime.
+
 #### Limitations
 
-- Assignment only works on a variable or a direct field: `mut x = …` and `mut x.field = …`.
-  Assigning to an array element, as in `mut .arr[1] = 12;`, isn't supported yet.
 - Indexing always needs a `.` before the indexed name: write `.arr[0]`, not `arr[0]`.
 
 ### Constructing values

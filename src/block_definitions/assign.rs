@@ -44,25 +44,76 @@ impl BlockDefinition for Mut {
     }
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
-        let operands: Vec<_> = parser.iter_expression(header).try_collect()?;
-        let (id, field) = match &operands[0].kind {
-            ExpressionKind::Symbol(s) => (s, None),
-            ExpressionKind::Field(expr, field_symbol, offset) => 
-                match &expr.kind {
-                    ExpressionKind::Symbol(symbol) => (symbol, Some((field_symbol.clone(), *offset))),
-                    k => {
-                        return span.syntax(format!("Expected an identifier as variable name, got {:?}", k));
-                    }
-                },
-            k => {
-                return span.syntax(format!("Expected an identifier as variable name, got {:?}", k));
-            }
-        };
+        let mut operands: Vec<_> = parser.iter_expression(header).try_collect()?;
+        if operands.len() != 1 {
+            return span.syntax("Expected exactly one variable to mutate".into());
+        }
+        let target = operands.remove(0);
+        if !is_assignable(&target) {
+            return target.span.syntax(format!("Expected a variable, a field or an array element to mutate, got {:?}", target.kind));
+        }
         let value = parser.parse_expression(body)?;
-        Ok(ExpressionKind::Mut(id.clone(), field, Box::new(value)))
+        Ok(ExpressionKind::Mut(Box::new(target), Box::new(value)))
     }
 
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
         span.syntax("Unexpected input, block doesn't handle input".into())
+    }
+}
+
+fn is_assignable(expr: &Expression) -> bool {
+    match &expr.kind {
+        ExpressionKind::Symbol(_) => true,
+        ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _, _) => is_assignable(parent),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{lexer::{Literal, TokenStream}, parser::{ExpressionKind, Parser}, utils::Result};
+    use itertools::Itertools;
+
+    fn parse_mut(source: &str) -> Result<ExpressionKind> {
+        let tokens = TokenStream::from(source).try_collect()?;
+        let statement = Parser::new().iter_statement(tokens).next().expect("Should parse a statement")?;
+        Ok(statement.kind)
+    }
+
+    fn mut_target(source: &str) -> Result<ExpressionKind> {
+        match parse_mut(source)? {
+            ExpressionKind::Mut(target, _) => Ok(target.kind),
+            kind => panic!("Expected a mut expression, got {:?}", kind),
+        }
+    }
+
+    #[test]
+    fn mut_array_element() -> Result<()> {
+        let ExpressionKind::Index(collection, index, _, _) = mut_target("mut .arr[1] = 12;")? else {
+            panic!("Expected an index target");
+        };
+        assert!(matches!(collection.kind, ExpressionKind::Symbol(ref symbol) if symbol.name == "arr"));
+        assert!(matches!(index.kind, ExpressionKind::Literal(Literal::Int(1))));
+        Ok(())
+    }
+
+    #[test]
+    fn mut_nested_targets() -> Result<()> {
+        let ExpressionKind::Index(collection, _, _, _) = mut_target("mut .arr[2][1] = 12;")? else {
+            panic!("Expected an index target");
+        };
+        assert!(matches!(collection.kind, ExpressionKind::Index(..)));
+
+        let ExpressionKind::Index(collection, _, _, _) = mut_target("mut .data.arr[1] = 4;")? else {
+            panic!("Expected an index target");
+        };
+        assert!(matches!(collection.kind, ExpressionKind::Field(..)));
+        Ok(())
+    }
+
+    #[test]
+    fn mut_unassignable_target() {
+        assert!(parse_mut("mut 5 = 1;").is_err());
+        assert!(parse_mut("mut .f()[0] = 1;").is_err());
     }
 }

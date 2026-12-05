@@ -72,7 +72,7 @@ pub enum ExpressionKind {
     New(Type, Vec<Expression>),
     Field(Box<Expression>, Symbol, i32),
     Let(Symbol, Box<Expression>),
-    Mut(Symbol, Option<(Symbol, i32)>, Box<Expression>),
+    Mut(Box<Expression>, Box<Expression>),
     If(Box<Expression>, Vec<Expression>, Option<Vec<Expression>>, Type),
     While(Box<Expression>, Vec<Expression>),
     Fold(Box<Expression>, Symbol, Option<(Box<Expression>, Symbol)>, Vec<Expression>),

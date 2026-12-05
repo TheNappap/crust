@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::ops::{RangeFrom, Range};
 
 use cranelift_codegen::entity::EntityRef;
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::{I8, I64};
-use cranelift_codegen::ir::{Block, FuncRef, Function, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, UserFuncName, Value};
+use cranelift_codegen::ir::{Block, FuncRef, Function, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, TrapCode, UserFuncName, Value};
 
 use cranelift_codegen::verifier::verify_function;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable, Switch};
@@ -149,8 +150,8 @@ impl<'codegen> FunctionCodegen<'codegen> {
             ExpressionKind::Let(symbol, expr) => {
                 try_option!(self.create_local_variable(symbol, expr))
             }
-            ExpressionKind::Mut(symbol, field, expr) => {
-                try_option!(self.create_variable_mutation(&symbol.name, field.clone(), expr))
+            ExpressionKind::Mut(target, expr) => {
+                try_option!(self.create_mutation(target, expr))
             }
             ExpressionKind::If(condition, if_body, else_body, ty) => {
                 try_option!(self.create_if(condition, if_body, else_body, &GenType::from_type(ty, self.ctx.module)?))
@@ -322,21 +323,48 @@ impl<'codegen> FunctionCodegen<'codegen> {
         Ok(values)
     }
 
-    fn create_variable_mutation(
+    fn create_mutation(
         &mut self,
-        name: &str,
-        field: Option<(Symbol, i32)>,
+        target: &Expression,
         expr: &Expression
     ) -> Result<Option<Vec<Value>>> {
+        let (ss, offset, dynamic_offset) = self.create_assignable_location(target)?;
         if let Some(values) = self.create_expression(expr)? {
-            let ss = *self.ctx.variables.get(name).unwrap();
-            let field_offset = if let Some((_,offset)) = field {
-                offset
-            } else { 0 };
-            self.stack_store(&values, ss, field_offset);
+            match dynamic_offset {
+                None => self.stack_store(&values, ss, offset),
+                Some(dynamic_offset) => {
+                    let addr = self.builder.ins().stack_addr(I64, ss, 0);
+                    let addr = self.builder.ins().iadd(addr, dynamic_offset);
+                    for (i, &value) in values.iter().enumerate() {
+                        self.builder.ins().store(MemFlags::new(), value, addr, offset + 8*i as i32);
+                    }
+                }
+            }
             return Ok(Some(values));
         }
         Ok(None)
+    }
+
+    fn create_assignable_location(&mut self, target: &Expression) -> Result<(StackSlot, i32, Option<Value>)> {
+        match &target.kind {
+            ExpressionKind::Symbol(symbol) => Ok((*self.ctx.variables.get(&symbol.name).unwrap(), 0, None)),
+            ExpressionKind::Field(parent, _, field_offset) => {
+                let (ss, offset, dynamic_offset) = self.create_assignable_location(parent)?;
+                Ok((ss, offset + field_offset, dynamic_offset))
+            }
+            ExpressionKind::Index(collection, index, ty, length) => {
+                let (ss, offset, dynamic_offset) = self.create_assignable_location(collection)?;
+                let index = self.create_expression_value(index)?[0];
+                self.create_bounds_check(index, *length);
+                let index_offset = self.builder.ins().imul_imm(index, ty.size() as i64);
+                let dynamic_offset = match dynamic_offset {
+                    Some(dynamic_offset) => self.builder.ins().iadd(dynamic_offset, index_offset),
+                    None => index_offset,
+                };
+                Ok((ss, offset, Some(dynamic_offset)))
+            }
+            _ => target.span.codegen("Can't assign to this expression".to_string()),
+        }
     }
 
     fn create_group(&mut self, body: &[Expression], ty: &GenType) -> Result<Option<Vec<Value>>> { 
@@ -473,6 +501,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
 
     fn create_index(&mut self, collection: &Expression, index: &Expression, ty: &GenType, coll_length: u32) -> Result<Vec<Value>> {
         let index = self.create_expression_value(index)?[0];
+        self.create_bounds_check(index, coll_length);
 
         let ss = match &collection.kind {
             ExpressionKind::Symbol(symbol) => *self.ctx.variables.get(&symbol.name).unwrap(),
@@ -483,6 +512,11 @@ impl<'codegen> FunctionCodegen<'codegen> {
         };
 
         Ok(self.create_indexed(ss, ty, index))
+    }
+
+    fn create_bounds_check(&mut self, index: Value, length: u32) {
+        let out_of_bounds = self.builder.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, index, length as i64);
+        self.builder.ins().trapnz(out_of_bounds, TrapCode::HEAP_OUT_OF_BOUNDS);
     }
 
     fn create_indexed(&mut self, ss: StackSlot, ty: &GenType, index: Value) -> Vec<Value> {
@@ -588,7 +622,8 @@ impl<'codegen> FunctionCodegen<'codegen> {
         let mut never = false;
         for statement in for_body {
             let value = if let Some((_, acc_symbol)) = accumulator && statement.forward {
-                self.create_variable_mutation(&acc_symbol.name, None, &statement)?
+                let target = Expression::new(ExpressionKind::Symbol(acc_symbol.clone()), statement.span.clone());
+                self.create_mutation(&target, &statement)?
             } else {
                 self.create_expression(statement)?
             };

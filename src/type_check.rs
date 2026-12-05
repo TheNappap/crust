@@ -129,7 +129,7 @@ impl<'f> TypeCheck<'f> {
                       .map(|(r,t)| {
                             r.and_then(|ty| {
                                 if *t != ty {
-                                    return span.type_(format!("Mismatched types for parameter, expected: {:?}, got: {:?}", t, ty).into());
+                                    return span.type_(format!("Mismatched types for parameter, expected: {}, got: {}", t.name(), ty.name()).into());
                                 }
                                 Ok(ty)
                             })
@@ -202,43 +202,32 @@ impl<'f> TypeCheck<'f> {
                         *field_offset = *offset;
                         ty.to_owned()
                     },
-                    _ => return expr.span.type_(format!("No field for type: {:?}", ty))
+                    _ => return expr.span.type_(format!("No field for type: {}", ty.name()))
                 }
             }
             ExpressionKind::Let(symbol, expr) => {
                 let ty = self.check_expression(expr)?;
                 if symbol.ty != Type::Inferred && symbol.ty != ty {
-                    return expr.span.type_(format!("Mismatch types for assignment, expected: {:?}", symbol.ty));
+                    return expr.span.type_(format!("Mismatch types for assignment, expected: {}", symbol.ty.name()));
                 }
                 self.variables.insert(symbol.name.clone(), ty.clone());
                 symbol.ty = ty.clone();
                 ty
             },
-            ExpressionKind::Mut(symbol, field, expr) => {
-                let var_type = self.variables.get(&symbol.name);
-                if let Some(var_ty) = var_type.cloned() {
-                    let ty = if let Some((field_symbol, field_offset)) = field {
-                        if let Type::Struct(_, fields) = var_ty.clone() {
-                            if let Some((ty, offset)) = fields.get(&field_symbol.name) {
-                                *field_offset = *offset;
-                                ty.to_owned()
-                            } else {
-                                return expr.span.type_("Field name not found".to_string());
-                            }
-                        } else {
-                            return expr.span.type_("Type does not have fields".to_string());
-                        }
-                    } else {
-                        let ty = self.check_expression(expr)?;
-                        if var_ty != Type::Inferred && var_ty != ty {
-                            return expr.span.type_(format!("Mismatch types for assignment, expected: {:?}, but got {:?}", var_ty, ty));
-                        }
-                        ty
-                    };
-                    ty
-                } else {
-                    return expr.span.type_(format!("No variable found with this name: {:?}", symbol.name));
+            ExpressionKind::Mut(target, value) => {
+                let mut root = &**target;
+                while let ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _, _) = &root.kind {
+                    root = parent;
                 }
+                if let ExpressionKind::Symbol(symbol) = &root.kind && !self.variables.contains_key(&symbol.name) {
+                    return root.span.type_(format!("No variable found with this name: {}", symbol.name));
+                }
+                let target_ty = self.check_expression(target)?;
+                let value_ty = self.check_expression(value)?;
+                if target_ty != value_ty {
+                    return value.span.type_(format!("Mismatch types for assignment, expected: {}, but got {}", target_ty.name(), value_ty.name()));
+                }
+                value_ty
             },
             ExpressionKind::If(condition, if_body, else_body, ty) => {
                 let cond_ty = self.check_expression(condition)?;
@@ -344,7 +333,7 @@ impl<'f> TypeCheck<'f> {
                     *ty = group_type.clone();
                 }
                 if *ty != group_type {
-                    return expr.span.type_(format!("Mismatch types for for group forward, expected: {:?}", ty));
+                    return expr.span.type_(format!("Mismatch types for for group forward, expected: {}", ty.name()));
                 }
                 group_type
             },
@@ -361,7 +350,7 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::BinOp(kind, param1, param2, op_ty) => {
                 let ty = self.check_expression(param1)?;
                 if ty != self.check_expression(param2)? {
-                    return expr.span.type_(format!("Mismatch types for operands, expected: {:?}", ty));
+                    return expr.span.type_(format!("Mismatch types for operands, expected: {}", ty.name()));
                 }
 
                 let out_ty = match kind {
@@ -370,7 +359,7 @@ impl<'f> TypeCheck<'f> {
                 };
 
                 if *op_ty != Type::Inferred && *op_ty != out_ty {
-                    return span.type_(format!("Mismatch types for binary operation, expected: {:?}", op_ty));
+                    return span.type_(format!("Mismatch types for binary operation, expected: {}", op_ty.name()));
                 }
                 *op_ty = ty;
                 out_ty
@@ -378,7 +367,7 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::UnOp(_, param, op_ty) => {
                 let ty = self.check_expression(param)?;
                 if *op_ty != Type::Inferred && *op_ty != ty {
-                    return span.type_(format!("Mismatch types for unary operation, expected: {:?}", op_ty));
+                    return span.type_(format!("Mismatch types for unary operation, expected: {}", op_ty.name()));
                 }
                 *op_ty = ty.clone();
                 ty
@@ -414,7 +403,7 @@ impl<'f> TypeCheck<'f> {
                         ty = el_ty.clone();
                     }
                     if ty != el_ty {
-                        return expr.span.type_(format!("Mismatch types for array elements, expected: {:?}", el_ty));
+                        return expr.span.type_(format!("Mismatch types for array elements, expected: {}", el_ty.name()));
                     }
                 }
                 Type::Array(Box::new(ty), list.len())
@@ -425,6 +414,9 @@ impl<'f> TypeCheck<'f> {
                 }
                 match self.check_expression(collection)? {
                     Type::Array(ty, length) => {
+                        if let ExpressionKind::Literal(Literal::Int(i)) = index.kind && (i < 0 || i as usize >= length) {
+                            return index.span.type_(format!("Index {} is out of bounds for an array of length {}", i, length));
+                        }
                         *var_ty = (*ty).clone();
                         *coll_length = length as u32;
                         *ty
@@ -462,5 +454,47 @@ impl<'f> TypeCheck<'f> {
         };
         self.data_types.check_named_type(&mut ty)?;
         Ok(ty)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::type_check;
+    use crate::{parser::parse, utils::Result};
+
+    fn check(body: &str) -> Result<()> {
+        let source = format!("struct Data {{\n    arr: [int; 2],\n}}\nfn main() {{\n{}\n}}\n", body);
+        type_check(&mut parse(&source)?)
+    }
+
+    #[test]
+    fn mut_array_elements() -> Result<()> {
+        check("let arr = [[1, 2], [3, 4]];\nlet i = 1;\nmut .arr[i][0] = 5;\nmut .arr[0] = [6, 7];")?;
+        check("let data = new Data{arr: [1, 2]}\nmut .data.arr[1] = 3;")
+    }
+
+    #[test]
+    fn mut_array_element_type_mismatch() {
+        assert!(check("let arr = [1, 2];\nmut .arr[0] = 1.5;").is_err());
+        assert!(check("let arr = [[1, 2]];\nmut .arr[0] = 3;").is_err());
+        assert!(check("let arr = [1, 2];\nmut .arr[true!] = 3;").is_err());
+    }
+
+    #[test]
+    fn mut_field_of_array_element() -> Result<()> {
+        check("let ds = [new Data{arr: [1, 2]}, new Data{arr: [3, 4]}];\nmut .ds[1].arr[0] = 5;")
+    }
+
+    #[test]
+    fn mut_unknown_variable() {
+        let err = check("mut .nope[0] = 3;").expect_err("Should fail on an unknown variable");
+        assert!(err.to_string().contains("No variable found with this name: nope"), "{}", err);
+    }
+
+    #[test]
+    fn literal_index_out_of_bounds() {
+        assert!(check("let arr = [1, 2];\nmut .arr[2] = 3;").is_err());
+        assert!(check("let arr = [1, 2];\nlet x = .arr[2];").is_err());
+        assert!(check("let arr = [1, 2];\nlet x = .arr[1];").is_ok());
     }
 }
