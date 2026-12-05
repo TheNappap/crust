@@ -75,7 +75,8 @@ iter 0..10 => map x: x + 1         // `map` takes the iterator as input
 ```
 
 Blocks that need an input (`else`, `map`, `filter`, `for`, `fold`) can only appear in a chain.
-A blank line breaks a chain.
+A blank line breaks a chain, and so does a `;` right after a `{ … }` group: `if c { … };` can't be
+followed by `else`.
 
 ## Statements
 
@@ -83,6 +84,8 @@ A body (or the whole file) is a sequence of statements. A statement collects tok
 
 - the first `;`, or
 - the first `{ … }` group that is followed by a newline or the end of input.
+
+A `;` right after a `{ … }` group is optional and ends the statement there.
 
 So `if … { … } else { … }` is one statement because `else` is on the same line as the closing
 `}`, and a statement can span several lines until one of those two terminators. A newline alone

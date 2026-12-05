@@ -354,15 +354,11 @@ new = "new" , IDENT , "{" , [ IDENT , ":" , expression , { "," , IDENT , ":" , e
 ```
 
 ```rust
-let d = new Data{a: 1, b: 2, arr: [3, 4]}
+let d = new Data{a: 1, b: 2, arr: [3, 4]};
 let o = new Option::Some;
 ```
 
 Struct fields must be listed in the order they are declared. The field names aren't checked.
-
-> [!NOTE]
-> Don't put a `;` directly after the closing `}` of a struct literal. The statement already ends
-> at the `}` (see [statements](blocks.md#statements)), and the extra `;` causes a syntax error.
 
 ### Operators
 

@@ -6,7 +6,7 @@ struct Data {
 
 impl Data {
     fn new() -> Data {
-        return new Data{a: 88, b: 99, arr: [65,66]}
+        return new Data{a: 88, b: 99, arr: [65,66]};
     }
 
     fn a(self) -> int {

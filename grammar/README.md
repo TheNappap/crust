@@ -61,7 +61,7 @@ iter array => fold 0, acc, x { acc + x }
 value.method(args)                // call a method
 value.field                       // access a field
 .array[i][j]                      // index an array
-new Struct{field: value, …}       // construct a struct (no `;` after the `}`)
+new Struct{field: value, …}       // construct a struct
 new Enum::Variant                 // construct an enum value
 [1, 2, 3]                         // array literal
 { let a = 1; a + 1 }              // block expression

@@ -280,4 +280,19 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn semicolon_ends_chain() -> Result<()> {
+        let blocks: Vec<Block> = BlockStream::from("new P{x: 1};\nif a { 1 }; else { 2 }\nif a { 1 } else { 2 }").try_collect()?;
+        let chains: Vec<_> = blocks.iter()
+            .map(|block| (block.tag.to_string(), block.chain.as_ref().map(|chain| chain.tag.to_string())))
+            .collect();
+        assert_eq!(chains, vec![
+            ("new".to_string(), None),
+            ("if".to_string(), None),
+            ("else".to_string(), None),
+            ("if".to_string(), Some("else".to_string())),
+        ]);
+        Ok(())
+    }
 }

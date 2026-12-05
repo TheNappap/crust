@@ -121,7 +121,10 @@ impl<'f> TypeCheck<'f> {
                     let ty = self.check_expression(&mut params[0])?;
                     signature.set_self_type(&ty.name());
                 }
-                *signature = self.functions.get(signature.path()).expect("Function not found").clone();
+                let Some(found) = self.functions.get(signature.path()) else {
+                    return span.type_(format!("No function found with this name: {}", signature.path()));
+                };
+                *signature = found.clone();
 
                 params.iter_mut()
                       .map(|expr| self.check_expression(expr))
@@ -470,7 +473,7 @@ mod tests {
     #[test]
     fn mut_array_elements() -> Result<()> {
         check("let arr = [[1, 2], [3, 4]];\nlet i = 1;\nmut .arr[i][0] = 5;\nmut .arr[0] = [6, 7];")?;
-        check("let data = new Data{arr: [1, 2]}\nmut .data.arr[1] = 3;")
+        check("let data = new Data{arr: [1, 2]};\nmut .data.arr[1] = 3;")
     }
 
     #[test]
@@ -489,6 +492,14 @@ mod tests {
     fn mut_unknown_variable() {
         let err = check("mut .nope[0] = 3;").expect_err("Should fail on an unknown variable");
         assert!(err.to_string().contains("No variable found with this name: nope"), "{}", err);
+    }
+
+    #[test]
+    fn unknown_function() {
+        let err = check(".nope();").expect_err("Should fail on an unknown function");
+        assert!(err.to_string().contains("No function found with this name: nope"), "{}", err);
+        let err = check("let x = 1;\nlet y = x.nope();").expect_err("Should fail on an unknown method");
+        assert!(err.to_string().contains("No function found with this name: int::nope"), "{}", err);
     }
 
     #[test]

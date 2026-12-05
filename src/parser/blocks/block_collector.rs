@@ -174,9 +174,13 @@ impl BlockCollector {
             _ => return end_token.span.syntax("Unexpected end of block".to_owned()),
         };
 
-        // check for chaining
+        // check for chaining, a `;` explicitly ends the chain
         match self.stream.peek() {
             None | Some(Ok(Token{kind:TokenKind::NewLine, ..})) => return Ok((tokens, None)),
+            Some(Ok(Token{kind:TokenKind::Semicolon, ..})) => {
+                self.stream.next();
+                return Ok((tokens, None));
+            }
             Some(Err(e)) => return Err(e.clone()),
             Some(Ok(_)) => (),
         };
