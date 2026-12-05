@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::ops::{RangeFrom, Range};
 
 use cranelift_codegen::entity::EntityRef;
-use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::types::{I8, I64};
+use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
+use cranelift_codegen::ir::types::{I8, I32, I64};
 use cranelift_codegen::ir::{Block, FuncRef, Function, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, TrapCode, UserFuncName, Value};
 
 use cranelift_codegen::verifier::verify_function;
@@ -779,19 +779,57 @@ impl<'codegen> FunctionCodegen<'codegen> {
     }
     
     fn create_compare(&mut self, kind: CompKind, param1: &Expression, param2: &Expression, ty: &Type) -> Result<Vec<Value>> {
-        match ty {
-            Type::Int | Type::Enum(_, _) => {
-                let v1 = self.create_expression_value(param1)?[0];
-                let v2 = self.create_expression_value(param2)?[0];
-                Ok(vec![self.builder.ins().icmp(kind.to_intcc(), v1, v2)])
-            },
-            Type::Float => {
-                let v1 = self.create_expression_value(param1)?[0];
-                let v2 = self.create_expression_value(param2)?[0];
-                Ok(vec![self.builder.ins().fcmp(kind.to_floatcc(), v1, v2)])
-            },
-            _ => param1.span.codegen("Compare for this type is not supported".to_string())
-        }
+        let v1 = self.create_expression_value(param1)?;
+        let v2 = self.create_expression_value(param2)?;
+        let result = match ty {
+            Type::Int | Type::Bool | Type::Enum(_, _) => self.builder.ins().icmp(kind.to_intcc(), v1[0], v2[0]),
+            Type::Float => self.builder.ins().fcmp(kind.to_floatcc(), v1[0], v2[0]),
+            Type::String => {
+                let order = self.create_string_order(v1[0], v2[0])?;
+                self.builder.ins().icmp_imm(kind.to_intcc(), order, 0)
+            }
+            Type::Array(_, _) => {
+                let equal = self.create_values_equal(ty, &v1, &v2)?;
+                match kind {
+                    CompKind::Equal => equal,
+                    CompKind::NotEqual => self.builder.ins().bxor_imm(equal, 1),
+                    _ => return param1.span.codegen("Arrays can only be compared with == and !=".to_string()),
+                }
+            }
+            _ => return param1.span.codegen("Compare for this type is not supported".to_string()),
+        };
+        Ok(vec![result])
+    }
+
+    /// Returns 1 when both values are equal, otherwise 0.
+    fn create_values_equal(&mut self, ty: &Type, v1: &[Value], v2: &[Value]) -> Result<Value> {
+        let equal = match ty {
+            Type::Int | Type::Bool | Type::Enum(_, _) => self.builder.ins().icmp(IntCC::Equal, v1[0], v2[0]),
+            Type::Float => self.builder.ins().fcmp(FloatCC::Equal, v1[0], v2[0]),
+            Type::String => {
+                let order = self.create_string_order(v1[0], v2[0])?;
+                self.builder.ins().icmp_imm(IntCC::Equal, order, 0)
+            }
+            Type::Array(element, _) => {
+                let count = GenType::from_type(element, self.ctx.module)?.types().len();
+                let mut equal = self.builder.ins().iconst(I8, 1);
+                for (e1, e2) in v1.chunks(count).zip(v2.chunks(count)) {
+                    let element_equal = self.create_values_equal(element, e1, e2)?;
+                    equal = self.builder.ins().band(equal, element_equal);
+                }
+                equal
+            }
+            _ => unreachable!("type checker only allows comparable types"),
+        };
+        Ok(equal)
+    }
+
+    /// Returns a negative, zero or positive value like C's `strcmp`.
+    fn create_string_order(&mut self, s1: Value, s2: Value) -> Result<Value> {
+        let signature = Signature::new(None, "strcmp".into(), vec![Type::String, Type::String], Type::Int);
+        let order = self.create_fn_call(&signature, &[s1, s2])?[0];
+        // strcmp returns a 32-bit int, the upper bits of the 64-bit return register are undefined
+        Ok(self.builder.ins().ireduce(I32, order))
     }
 
     fn create_record(&mut self, exprs: &Vec<Expression>) -> Result<Vec<Value>> {

@@ -361,6 +361,12 @@ impl<'f> TypeCheck<'f> {
                     _ => ty.clone()
                 };
 
+                let ordering = matches!(kind, BinOpKind::Less | BinOpKind::LessEq | BinOpKind::Great | BinOpKind::GreatEq);
+                if (ordering || matches!(kind, BinOpKind::Eq | BinOpKind::Neq)) && !is_comparable(&ty, ordering) {
+                    let comparison = if ordering { "ordered" } else { "compared" };
+                    return span.type_(format!("Values of type {} can't be {}", ty.name(), comparison));
+                }
+
                 if *op_ty != Type::Inferred && *op_ty != out_ty {
                     return span.type_(format!("Mismatch types for binary operation, expected: {}", op_ty.name()));
                 }
@@ -460,6 +466,14 @@ impl<'f> TypeCheck<'f> {
     }
 }
 
+fn is_comparable(ty: &Type, ordering: bool) -> bool {
+    match ty {
+        Type::Int | Type::Float | Type::Bool | Type::String | Type::Enum(_, _) => true,
+        Type::Array(element, _) => !ordering && is_comparable(element, false),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::type_check;
@@ -500,6 +514,18 @@ mod tests {
         assert!(err.to_string().contains("No function found with this name: nope"), "{}", err);
         let err = check("let x = 1;\nlet y = x.nope();").expect_err("Should fail on an unknown method");
         assert!(err.to_string().contains("No function found with this name: int::nope"), "{}", err);
+    }
+
+    #[test]
+    fn comparisons() -> Result<()> {
+        check("let a = true! == false!;\nlet b = false! < true!;\nlet c = \"a\" < \"b\";\nlet d = [[1, 2]] != [[1, 3]];\nlet e = [\"x\"] == [\"y\"];")
+    }
+
+    #[test]
+    fn unsupported_comparisons() {
+        assert!(check("let a = [1] < [2];").is_err());
+        assert!(check("let d = new Data{arr: [1, 2]};\nlet a = d == d;").is_err());
+        assert!(check("let d = new Data{arr: [1, 2]};\nlet a = [d] == [d];").is_err());
     }
 
     #[test]

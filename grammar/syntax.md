@@ -368,8 +368,8 @@ Struct fields must be listed in the order they are declared. The field names are
 | `!x` | `bool` | Logical not |
 | `+` | `int`, `float`, `string` | Addition, or concatenation for strings |
 | `-` `*` `/` | `int`, `float` | Arithmetic |
-| `==` `!=` | `int`, `float`, enums | Equality |
-| `<` `<=` `>` `>=` | `int`, `float`, enums | Comparison |
+| `==` `!=` | `int`, `float`, `bool`, `string`, enums, arrays of these | Equality, by content for strings and element by element for arrays |
+| `<` `<=` `>` `>=` | `int`, `float`, `bool`, `string`, enums | Comparison, alphabetical for strings and `false < true` for bools |
 | `a..b` | Integer literals | Range from `a` up to, but not including, `b` |
 | `a::b` | Names | Path, as in `Type::function` or `Enum::Variant` |
 
