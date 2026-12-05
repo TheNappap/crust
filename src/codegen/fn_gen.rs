@@ -703,12 +703,24 @@ impl<'codegen> FunctionCodegen<'codegen> {
                 Ok(vec![self.builder.ins().fadd(v1, v2)])
             },
             Type::String => {
-                let mut param_values= self.create_expression_value(param1)?;
-                param_values.extend(self.create_expression_value(param2)?);
-                self.create_fn_call(&Signature::new(None, "strcat".into(),vec![Type::Int,Type::Int],Type::Int), &param_values)
+                let left = self.create_expression_value(param1)?[0];
+                let right = self.create_expression_value(param2)?[0];
+                self.create_string_concat(left, right)
             }
             _ => param1.span.codegen("Addition for this type is not supported".to_string())
         }
+    }
+
+    fn create_string_concat(&mut self, left: Value, right: Value) -> Result<Vec<Value>> {
+        let strlen = Signature::new(None, "strlen".into(), vec![Type::String], Type::Int);
+        let left_len = self.create_fn_call(&strlen, &[left])?[0];
+        let right_len = self.create_fn_call(&strlen, &[right])?[0];
+        let len = self.builder.ins().iadd(left_len, right_len);
+        let size = self.builder.ins().iadd_imm(len, 1);
+
+        let buffer = self.create_fn_call(&Signature::new(None, "malloc".into(), vec![Type::Int], Type::String), &[size])?[0];
+        self.create_fn_call(&Signature::new(None, "strcpy".into(), vec![Type::String, Type::String], Type::String), &[buffer, left])?;
+        self.create_fn_call(&Signature::new(None, "strcat".into(), vec![Type::String, Type::String], Type::String), &[buffer, right])
     }
     
     fn create_subtraction(&mut self, param1: &Expression, param2: &Expression, ty: &Type) -> Result<Vec<Value>> {

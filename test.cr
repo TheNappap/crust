@@ -170,6 +170,9 @@ fn basics() {
         println "%.2f", var2;
         println "one word %s", "second word";
         println "concat string: %s", concat;
+        let left = "left";
+        let joined = left + "right";
+        println "concat keeps operands: %s %s", left, joined;
         println "bool: %s", .print_bool(!false);
     } else {
         return;
