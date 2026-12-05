@@ -18,15 +18,14 @@ impl BlockDefinition for Struct {
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         assert!(header.len() == 1);
-        let Some(TokenKind::Ident(name)) = header.first().map(|t|&t.kind) else {
+        let Some(TokenKind::Ident { name, forced_tag: false }) = header.first().map(|t|&t.kind) else {
             return span.syntax("Expected symbol as type name".into());
         };
 
         let types : OrderedMap<_,_> = parser.iter_parameter(body)
-                                .map_ok(|(name, mut tokens)| -> Result<_> {
+                                .map(|parameter| parameter.and_then(|(name, mut tokens)| -> Result<_> {
                                     Ok((name, Type::from(tokens.remove(0))?))
-                                })
-                                .flatten()
+                                }))
                                 .try_collect()?;
 
         let offsets: Vec<i32> = types.values()
@@ -61,13 +60,13 @@ impl BlockDefinition for Enum {
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         assert!(header.len() == 1);
-        let Some(TokenKind::Ident(name)) = header.first().map(|t|&t.kind) else {
+        let Some(TokenKind::Ident { name, forced_tag: false }) = header.first().map(|t|&t.kind) else {
             return span.syntax("Expected identifier as enum name".into());
         };
 
         let variants = parser.split_list(body).enumerate()
             .map(|(i, tokens)| match &tokens[0].kind {
-                TokenKind::Ident(variant) => Ok((variant.clone(), i)),
+                TokenKind::Ident { name: variant, forced_tag: false } => Ok((variant.clone(), i)),
                 _ => return span.syntax("Unexpected token as enum variant".into()),
             })
             .try_collect()?;
@@ -92,7 +91,7 @@ impl BlockDefinition for New {
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let names: Vec<_> = header.iter().filter_map(|token|
             match &token.kind {
-                TokenKind::Ident(name) => Some(Ok(name)),
+                TokenKind::Ident { name, forced_tag: false } => Some(Ok(name)),
                 TokenKind::ColonColon => None,
                 _ => Some(span.syntax("Failed to parse data structure name".into())),
             })
@@ -105,8 +104,7 @@ impl BlockDefinition for New {
             vec![Expression::new(data, span)]
         } else {
             parser.iter_parameter(body).into_iter()
-                .map_ok(|(_,t)| parser.parse_expression(t))
-                .flatten()
+                .map(|parameter| parameter.and_then(|(_,t)| parser.parse_expression(t)))
                 .try_collect()?
         };
 

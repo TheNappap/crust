@@ -18,7 +18,7 @@ impl BlockDefinition for FnDef {
         let mut tokens = header.into_iter();
 
         let name = match tokens.next().map(|t|t.kind.clone()) {
-            Some(TokenKind::Ident(value)) => value,
+            Some(TokenKind::Ident { name: value, forced_tag: false }) => value,
             _ => {
                 return span.syntax("Expected an identifier as function name".into())
             }
@@ -27,15 +27,14 @@ impl BlockDefinition for FnDef {
         let (param_names, param_types) : (Vec<String>, Vec<Type>) = match tokens.next().map(|t|t.kind.clone()) {
             Some(TokenKind::Group(Delimeter::Parens, params)) => {
                 parser.iter_parameter(params.clone())
-                    .map_ok(|(name, mut tokens)| -> Result<_> {
+                    .map(|parameter| parameter.and_then(|(name, mut tokens)| -> Result<_> {
                         if name == "self" && tokens.is_empty() {
                             Ok((name, Type::Inferred))
                         } else {
                             assert!(tokens.len() == 1);
                             Ok((name, Type::from(tokens.remove(0))?))
                         }
-                    })
-                    .flatten()
+                    }))
                     .process_results(|iter| iter.unzip())?
             }
             _ => return span.syntax("Expected parameters in parens".into()),
@@ -85,21 +84,20 @@ impl BlockDefinition for Impl {
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let header = header.iter().map(|t|&t.kind).collect_vec();
         let (type_name, trait_name) = match header.as_slice() {
-            [TokenKind::Ident(name)] => (name.clone(), None),
-            [TokenKind::Ident(trait_name), TokenKind::Ident(for_), TokenKind::Ident(name)]
+            [TokenKind::Ident { name, forced_tag: false }] => (name.clone(), None),
+            [TokenKind::Ident { name: trait_name, forced_tag: false }, TokenKind::Ident { name: for_, forced_tag: false }, TokenKind::Ident { name, forced_tag: false }]
                 if for_ == "for" => (name.clone(), Some(trait_name.clone())),
             _ => return span.syntax("Expected symbol as type name or trait".into()),
         };
 
         let fns = parser.iter_block(body)
-            .map_ok(|exp| {
+            .map(|exp| exp.and_then(|exp| {
                 if let ExpressionKind::Fn(mut fun) = exp.kind.clone() {
                     fun.set_self_type(&type_name);
                     Ok(fun) 
                 }
                 else { return span.syntax("Expected symbol as type name".into()); }
-            })
-            .flatten()
+            }))
             .try_collect()?;
         Ok(ExpressionKind::Impl(type_name.to_owned(), fns, trait_name))
     }

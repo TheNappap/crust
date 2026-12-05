@@ -77,8 +77,7 @@ impl fmt::Debug for Token {
 #[derive(Debug, PartialEq, Clone)]
 pub enum TokenKind {
     Group(Delimeter, Vec<Token>),
-    Tag(String),
-    Ident(String),
+    Ident { name: String, forced_tag: bool },
     Literal(Literal),
     Symbol(char),
     // Operators
@@ -105,6 +104,13 @@ pub enum TokenKind {
     Colon,
     Semicolon,
     NewLine,
+}
+
+impl TokenKind {
+    #[cfg(test)]
+    pub fn ident(name: impl Into<String>) -> Self {
+        TokenKind::Ident { name: name.into(), forced_tag: false }
+    }
 }
 
 pub struct TokenStream<'str> {
@@ -178,12 +184,11 @@ impl<'str> TokenStream<'str> {
             return Ok(TokenKind::Underscore);
         }
         if !string.chars().all(|c| c.is_ascii_digit() || c == '_') {
-            if matches!(self.stream.peek(), Some(Ok('!'))) {
+            let forced_tag = matches!(self.stream.peek(), Some(Ok('!'))) && !matches!(self.stream.peek_second(), Some(Ok('=')));
+            if forced_tag {
                 self.stream.next();
-                return Ok(TokenKind::Tag(string));
-            } else {
-                return Ok(TokenKind::Ident(string));
             }
+            return Ok(TokenKind::Ident { name: string, forced_tag });
         }
 
         let is_dot = matches!(self.stream.peek(), Some(Ok('.')));
@@ -394,10 +399,10 @@ mod tests {
         assert_eq!(
             tokens,
             vec![
-                Token{ kind: Ident("let".into()), span: Span::new(Position::new(0,0),Position::new(0,3)) },
-                Token{ kind: Ident("v_a_r".into()), span: Span::new(Position::new(0,3),Position::new(0,9)) },
+                Token{ kind: TokenKind::ident("let"), span: Span::new(Position::new(0,0),Position::new(0,3)) },
+                Token{ kind: TokenKind::ident("v_a_r"), span: Span::new(Position::new(0,3),Position::new(0,9)) },
                 Token{ kind: Colon, span: Span::new(Position::new(0,9),Position::new(0,10)) },
-                Token{ kind: Ident("u32".into()), span: Span::new(Position::new(0,10),Position::new(0,14)) },
+                Token{ kind: TokenKind::ident("u32"), span: Span::new(Position::new(0,10),Position::new(0,14)) },
                 Token{ kind: Eq, span: Span::new(Position::new(0,14),Position::new(0,16)) },
                 Token{ kind: Literal(Int(30)), span: Span::new(Position::new(0,16),Position::new(0,20)) },
                 Token{ kind: Plus, span: Span::new(Position::new(0,20),Position::new(0,21)) },
@@ -438,25 +443,25 @@ mod tests {
             tokens,
             vec![
                 Token{ kind: NewLine, span: Span::new(Position::new(0,0),Position::new(1,0)) },
-                Token{ kind: Ident("fn".into()), span: Span::new(Position::new(1,0),Position::new(1,4)) },
-                Token{ kind: Ident("function".into()), span: Span::new(Position::new(1,4),Position::new(1,13)) },
+                Token{ kind: TokenKind::ident("fn"), span: Span::new(Position::new(1,0),Position::new(1,4)) },
+                Token{ kind: TokenKind::ident("function"), span: Span::new(Position::new(1,4),Position::new(1,13)) },
                 Token{ kind: Group(
                     Parens,
                     vec![
-                        Token{ kind: Ident("c".into()), span: Span::new(Position::new(1,14),Position::new(1,15)) },
+                        Token{ kind: TokenKind::ident("c"), span: Span::new(Position::new(1,14),Position::new(1,15)) },
                         Token{ kind: Colon, span: Span::new(Position::new(1,15),Position::new(1,16)) },
-                        Token{ kind: Ident("char".into()), span: Span::new(Position::new(1, 16),Position::new(1, 21)) },
+                        Token{ kind: TokenKind::ident("char"), span: Span::new(Position::new(1, 16),Position::new(1, 21)) },
                     ]
                 ), span: Span::new(Position::new(1, 13),Position::new(1, 22)) },
                 Token{ kind: Arrow, span: Span::new(Position::new(1, 22),Position::new(1, 25)) },
-                Token{ kind: Ident("return".into()), span: Span::new(Position::new(1, 25),Position::new(1, 32)) },
+                Token{ kind: TokenKind::ident("return"), span: Span::new(Position::new(1, 25),Position::new(1, 32)) },
                 Token{ kind: Group(
                     Braces,
                     vec![
-                        Token{ kind: Ident("let".into()), span: Span::new(Position::new(2, 0),Position::new(2, 6)) },
-                        Token{ kind: Ident("strings".into()), span: Span::new(Position::new(2, 6),Position::new(2, 14)) },
+                        Token{ kind: TokenKind::ident("let"), span: Span::new(Position::new(2, 0),Position::new(2, 6)) },
+                        Token{ kind: TokenKind::ident("strings"), span: Span::new(Position::new(2, 6),Position::new(2, 14)) },
                         Token{ kind: Eq, span: Span::new(Position::new(2, 14),Position::new(2, 16)) },
-                        Token{ kind: Tag("vec".into()), span: Span::new(Position::new(2, 16),Position::new(2, 21)) },
+                        Token{ kind: Ident { name: "vec".into(), forced_tag: true }, span: Span::new(Position::new(2, 16),Position::new(2, 21)) },
                         Token{ kind: Group(Brackets, vec![
                             Token{ kind: Literal(String("A String".into())), span: Span::new(Position::new(2, 22),Position::new(2, 32)) }
                         ]), span: Span::new(Position::new(2, 21),Position::new(2, 33)) },
@@ -494,8 +499,8 @@ mod tests {
             vec![
                 Token{ kind: NewLine, span: Span::new(Position::new(0, 0),Position::new(1, 0)) },
                 Token{ kind: NewLine, span: Span::new(Position::new(1, 0),Position::new(3, 0)) },
-                Token{ kind: Ident("for".into()), span: Span::new(Position::new(3, 0),Position::new(3, 6)) },
-                Token{ kind: Ident("x".into()), span: Span::new(Position::new(3, 6),Position::new(3, 8)) },
+                Token{ kind: TokenKind::ident("for"), span: Span::new(Position::new(3, 0),Position::new(3, 6)) },
+                Token{ kind: TokenKind::ident("x"), span: Span::new(Position::new(3, 6),Position::new(3, 8)) },
                 Token{ kind: NewLine, span: Span::new(Position::new(3, 8),Position::new(4, 0)) },
                 Token{ kind: Group(
                     Braces,
@@ -505,12 +510,12 @@ mod tests {
                         Token{ kind: Literal(Int(2)), span: Span::new(Position::new(5, 5),Position::new(5, 6)) },
                         Token{ kind: Semicolon, span: Span::new(Position::new(5, 6),Position::new(5, 7)) },
                         Token{ kind: NewLine, span: Span::new(Position::new(5, 7),Position::new(6, 0)) },
-                        Token{ kind: Ident("while".into()), span: Span::new(Position::new(6, 0),Position::new(6, 8)) },
+                        Token{ kind: TokenKind::ident("while"), span: Span::new(Position::new(6, 0),Position::new(6, 8)) },
                         Token{ kind: Group(
                             Braces,
                             vec![
-                                Token{ kind: Ident("let".into()), span: Span::new(Position::new(7, 0),Position::new(7, 7)) },
-                                Token{ kind: Ident("x".into()), span: Span::new(Position::new(7, 7),Position::new(7, 9)) },
+                                Token{ kind: TokenKind::ident("let"), span: Span::new(Position::new(7, 0),Position::new(7, 7)) },
+                                Token{ kind: TokenKind::ident("x"), span: Span::new(Position::new(7, 7),Position::new(7, 9)) },
                                 Token{ kind: Eq, span: Span::new(Position::new(7, 9),Position::new(7, 11)) },
                                 Token{ kind: Literal(Float(5.)), span: Span::new(Position::new(7, 11),Position::new(7, 14)) },
                                 Token{ kind: Plus, span: Span::new(Position::new(7, 14),Position::new(7, 16)) },
@@ -519,7 +524,7 @@ mod tests {
                             ]
                         ), span: Span::new(Position::new(6, 8),Position::new(8, 4)) },
                         Token{ kind: NewLine, span: Span::new(Position::new(8, 4),Position::new(9, 0)) },
-                        Token{ kind: Ident("function_call".into()), span: Span::new(Position::new(9, 0),Position::new(9, 16)) },
+                        Token{ kind: TokenKind::ident("function_call"), span: Span::new(Position::new(9, 0),Position::new(9, 16)) },
                         Token{ kind: Group(Parens, vec![]), span: Span::new(Position::new(9, 16),Position::new(9, 18)) },
                         Token{ kind: Semicolon, span: Span::new(Position::new(9, 18),Position::new(9, 19)) },
                     ]
@@ -527,7 +532,7 @@ mod tests {
                 Token{ kind: NewLine, span: Span::new(Position::new(10, 4),Position::new(11, 0)) },
                 Token{ kind: Literal(String("String}(]".into())), span: Span::new(Position::new(11, 0),Position::new(11, 14)) },
                 Token{ kind: Dot, span: Span::new(Position::new(11, 14),Position::new(11, 15)) },
-                Token{ kind: Ident("into".into()), span: Span::new(Position::new(11, 15),Position::new(11, 19)) },
+                Token{ kind: TokenKind::ident("into"), span: Span::new(Position::new(11, 15),Position::new(11, 19)) },
                 Token{ kind: Group(Parens, vec![]), span: Span::new(Position::new(11, 19),Position::new(11, 21)) },
                 Token{ kind: Group(Brackets, vec![
                     Token{ kind: Literal(Int(0)), span: Span::new(Position::new(11, 22),Position::new(11, 23)) },
@@ -547,6 +552,14 @@ mod tests {
                 Token{ kind: NewLine, span: Span::new(Position::new(18, 15),Position::new(19, 0)) },
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn forced_tags() -> Result<()> {
+        let kinds: Vec<_> = TokenStream::from("a!=b true! x").map_ok(|token| token.kind).try_collect()?;
+        let ident = |name: &str, forced_tag| Ident { name: name.into(), forced_tag };
+        assert_eq!(kinds, vec![ident("a", false), Neq, ident("b", false), ident("true", true), ident("x", false)]);
         Ok(())
     }
 }

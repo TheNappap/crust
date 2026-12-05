@@ -20,11 +20,10 @@ impl BlockDefinition for Match {
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let match_value = parser.parse_expression(header)?;
         let cases = parser.iter_block(body)
-            .map_ok(|expr| match expr.kind {
+            .map(|expr| expr.and_then(|expr| match expr.kind {
                 ExpressionKind::Case(pattern, exprs) => Ok((pattern.clone(), exprs.clone())),
                 _ => span.syntax("Expected case expression in match expression".into())
-            })
-            .flatten()
+            }))
             .try_collect()?;
 
         Ok(ExpressionKind::Match(Box::new(match_value), Type::Inferred, cases))
@@ -46,8 +45,8 @@ impl BlockDefinition for Case {
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let pattern = match header.iter().map(|t|&t.kind).collect_vec().as_slice() {
             [TokenKind::Underscore] => Pattern::Ident("_".to_owned()),
-            [TokenKind::Ident(name)] => Pattern::Ident(name.to_owned()),
-            [TokenKind::Ident(ty), TokenKind::ColonColon, TokenKind::Ident(name)] => Pattern::EnumVariant(ty.to_owned(), name.to_owned()),
+            [TokenKind::Ident { name, forced_tag: false }] => Pattern::Ident(name.to_owned()),
+            [TokenKind::Ident { name: ty, forced_tag: false }, TokenKind::ColonColon, TokenKind::Ident { name, forced_tag: false }] => Pattern::EnumVariant(ty.to_owned(), name.to_owned()),
             _ => return span.syntax("Failed to parse pattern in match expression".into()),
         };
 

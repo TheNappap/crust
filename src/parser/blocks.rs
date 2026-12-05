@@ -43,8 +43,7 @@ impl From<&str> for BlockTag {
 impl BlockTag {
     pub fn new(token: TokenKind) -> Option<Self> {
         match token {
-            TokenKind::Ident(name) => Some(Self::Ident(name)),
-            TokenKind::Tag(name) => Some(Self::Ident(name)),
+            TokenKind::Ident { name, .. } => Some(Self::Ident(name)),
             _ => OperatorKind::from(&token).map(|op| Self::Operator(op)),
         }
     }
@@ -118,17 +117,17 @@ mod tests {
                     tag: BlockTag::from("fn"),
                     span: Span::new(Position::new(1, 0), Position::new(4, 25)),
                     header: vec![
-                        Token{kind: TokenKind::Ident("function".to_string()), span: Span::new(Position::new(1, 10), Position::new(1, 19))},
+                        Token{kind: TokenKind::ident("function"), span: Span::new(Position::new(1, 10), Position::new(1, 19))},
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(1, 19), Position::new(1, 21))},
                     ],
                     body: vec![
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(2, 0), Position::new(2, 17))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(2, 0), Position::new(2, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line1".to_string())), span: Span::new(Position::new(2, 17), Position::new(2, 25))},
                         Token{kind: TokenKind::NewLine, span: Span::new(Position::new(2, 25), Position::new(3, 0))},
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(3, 0), Position::new(3, 17))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(3, 0), Position::new(3, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line2".to_string())), span: Span::new(Position::new(3, 17), Position::new(3, 25))},
                         Token{kind: TokenKind::NewLine, span: Span::new(Position::new(3, 25), Position::new(4, 0))},
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(4, 0), Position::new(4, 17))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(4, 0), Position::new(4, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line3".to_string())), span: Span::new(Position::new(4, 17), Position::new(4, 25))},
                     ],
                     body_kind: BodyKind::Braced,
@@ -138,11 +137,11 @@ mod tests {
                     tag: BlockTag::from("fn"),
                     span: Span::new(Position::new(6, 0), Position::new(6, 35)),
                     header: vec![
-                        Token{kind: TokenKind::Ident("f2".to_string()), span: Span::new(Position::new(6, 10), Position::new(6, 13))},
+                        Token{kind: TokenKind::ident("f2"), span: Span::new(Position::new(6, 10), Position::new(6, 13))},
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(6, 13), Position::new(6, 15))},
                     ],
                     body: vec![
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(6, 16), Position::new(6, 22))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(6, 16), Position::new(6, 22))},
                         Token{kind: TokenKind::Literal(Literal::String("one liner".to_string())), span: Span::new(Position::new(6, 22), Position::new(6, 34))},
                         Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(6, 34), Position::new(6, 35))},
                     ],
@@ -153,7 +152,7 @@ mod tests {
                     tag: BlockTag::Operator(OperatorKind::Dot),
                     span: Span::new(Position::new(8, 0), Position::new(8, 13)),
                     header: vec![
-                        Token{kind: TokenKind::Ident("f2".to_string()), span: Span::new(Position::new(8, 9), Position::new(8, 11))},
+                        Token{kind: TokenKind::ident("f2"), span: Span::new(Position::new(8, 9), Position::new(8, 11))},
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(8, 11), Position::new(8, 13))},
                     ],
                     body: vec![],
@@ -164,7 +163,7 @@ mod tests {
                     tag: BlockTag::Operator(OperatorKind::Dot),
                     span: Span::new(Position::new(9, 0), Position::new(9, 19)),
                     header: vec![
-                        Token{kind: TokenKind::Ident("function".to_string()), span: Span::new(Position::new(9, 9), Position::new(9, 17))},
+                        Token{kind: TokenKind::ident("function"), span: Span::new(Position::new(9, 9), Position::new(9, 17))},
                         Token{kind: TokenKind::Group(Delimeter::Parens, vec![]), span: Span::new(Position::new(9, 17), Position::new(9, 19))},
                     ],
                     body: vec![],
@@ -207,9 +206,9 @@ mod tests {
                 Block {
                     tag: BlockTag::from("if"),
                     span: Span::new(Position::new(1, 0), Position::new(1, 32)),
-                    header: vec![Token{kind: TokenKind::Ident("true".to_string()), span: Span::new(Position::new(1, 10), Position::new(1, 15))}],
+                    header: vec![Token{kind: TokenKind::ident("true"), span: Span::new(Position::new(1, 10), Position::new(1, 15))}],
                     body: vec![
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(1, 16), Position::new(1, 22))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(1, 16), Position::new(1, 22))},
                         Token{kind: TokenKind::Literal(Literal::String("Line1.0".to_string())), span: Span::new(Position::new(1, 22), Position::new(1, 32))},
                     ],
                     body_kind: BodyKind::OneLine,
@@ -218,7 +217,7 @@ mod tests {
                         span: Span::new(Position::new(2, 0), Position::new(2, 30)),
                         header: vec![],
                         body: vec![
-                            Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(2, 13), Position::new(2, 19))},
+                            Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(2, 13), Position::new(2, 19))},
                             Token{kind: TokenKind::Literal(Literal::String("Line1.1".to_string())), span: Span::new(Position::new(2, 19), Position::new(2, 29))},
                             Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(2, 29), Position::new(2, 30))},
                         ],
@@ -229,9 +228,9 @@ mod tests {
                 Block {
                     tag: BlockTag::from("if"),
                     span: Span::new(Position::new(4, 0), Position::new(5, 27)),
-                    header: vec![Token{kind: TokenKind::Ident("false".to_string()), span: Span::new(Position::new(4, 10), Position::new(4, 16))}],
+                    header: vec![Token{kind: TokenKind::ident("false"), span: Span::new(Position::new(4, 10), Position::new(4, 16))}],
                     body: vec![
-                        Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(5, 0), Position::new(5, 17))},
+                        Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(5, 0), Position::new(5, 17))},
                         Token{kind: TokenKind::Literal(Literal::String("Line2.0".to_string())), span: Span::new(Position::new(5, 17), Position::new(5, 27))},
                     ],
                     body_kind: BodyKind::Braced,
@@ -240,7 +239,7 @@ mod tests {
                         span: Span::new(Position::new(6, 9), Position::new(7, 27)),
                         header: vec![],
                         body: vec![
-                            Token{kind: TokenKind::Ident("print".to_string()), span: Span::new(Position::new(7, 0), Position::new(7, 17))},
+                            Token{kind: TokenKind::ident("print"), span: Span::new(Position::new(7, 0), Position::new(7, 17))},
                             Token{kind: TokenKind::Literal(Literal::String("Line2.1".to_string())), span: Span::new(Position::new(7, 17), Position::new(7, 27))},
                         ],
                         body_kind: BodyKind::Braced,
@@ -260,9 +259,9 @@ mod tests {
                     chain: Some( Box::new(Block {
                         tag: BlockTag::from("map"),
                         span: Span::new(Position::new(10, 20), Position::new(10, 31)),
-                        header: vec![Token { kind: TokenKind::Ident("x".into()), span: Span::new(Position::new(10, 24), Position::new(10, 26)) }],
+                        header: vec![Token { kind: TokenKind::ident("x"), span: Span::new(Position::new(10, 24), Position::new(10, 26)) }],
                         body: vec![
-                            Token { kind: TokenKind::Ident("x".into()), span: Span::new(Position::new(10, 27), Position::new(10, 29)) }, 
+                            Token { kind: TokenKind::ident("x"), span: Span::new(Position::new(10, 27), Position::new(10, 29)) }, 
                             Token { kind: TokenKind::Plus, span: Span::new(Position::new(10, 29), Position::new(10, 30)) }, 
                             Token { kind: TokenKind::Literal(Literal::Int(1)), span: Span::new(Position::new(10, 30), Position::new(10, 31)) }
                         ],
@@ -270,9 +269,9 @@ mod tests {
                         chain: Some( Box::new(Block { 
                             tag: BlockTag::from("filter"),
                             span: Span::new(Position::new(11, 0), Position::new(11, 35)), 
-                            header: vec![Token { kind: TokenKind::Ident("y".into()), span: Span::new(Position::new(11, 26), Position::new(11, 28)) }], 
+                            header: vec![Token { kind: TokenKind::ident("y"), span: Span::new(Position::new(11, 26), Position::new(11, 28)) }], 
                             body: vec![
-                                Token { kind: TokenKind::Ident("y".into()), span: Span::new(Position::new(11, 29), Position::new(11, 31)) }, 
+                                Token { kind: TokenKind::ident("y"), span: Span::new(Position::new(11, 29), Position::new(11, 31)) }, 
                                 Token { kind: TokenKind::Less, span: Span::new(Position::new(11, 31), Position::new(11, 33)) }, 
                                 Token { kind: TokenKind::Literal(Literal::Int(3)), span: Span::new(Position::new(11, 33), Position::new(11, 35)) }
                             ],
@@ -280,12 +279,12 @@ mod tests {
                             chain: Some( Box::new(Block { 
                                 tag: BlockTag::from("for"),
                                 span: Span::new(Position::new(12, 0), Position::new(12, 48)), 
-                                header: vec![Token { kind: TokenKind::Ident("z".into()), span: Span::new(Position::new(12, 23), Position::new(12, 25)) }], 
+                                header: vec![Token { kind: TokenKind::ident("z"), span: Span::new(Position::new(12, 23), Position::new(12, 25)) }], 
                                 body: vec![
-                                    Token { kind: TokenKind::Ident("call".into()), span: Span::new(Position::new(12, 26), Position::new(12, 31)) }, 
-                                    Token { kind: TokenKind::Ident("do_something".into()), span: Span::new(Position::new(12, 31), Position::new(12, 44)) }, 
+                                    Token { kind: TokenKind::ident("call"), span: Span::new(Position::new(12, 26), Position::new(12, 31)) }, 
+                                    Token { kind: TokenKind::ident("do_something"), span: Span::new(Position::new(12, 31), Position::new(12, 44)) }, 
                                     Token { 
-                                        kind: TokenKind::Group(Delimeter::Parens, vec![Token { kind: TokenKind::Ident("z".into()), span: Span::new(Position::new(12, 45), Position::new(12, 46)) }]),
+                                        kind: TokenKind::Group(Delimeter::Parens, vec![Token { kind: TokenKind::ident("z"), span: Span::new(Position::new(12, 45), Position::new(12, 46)) }]),
                                         span: Span::new(Position::new(12, 44), Position::new(12, 47)) 
                                     },
                                     Token{kind: TokenKind::Semicolon, span: Span::new(Position::new(12, 47), Position::new(12, 48))},

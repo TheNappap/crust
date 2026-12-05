@@ -115,7 +115,7 @@ impl Parser {
     pub fn parse_parameter(&self, mut tokens: Vec<Token>) -> Result<(String, Vec<Token>)> {
         assert!(tokens.len() > 0);
         let name = match tokens.remove(0) {
-            Token{kind: TokenKind::Ident(name), ..} => name,
+            Token{kind: TokenKind::Ident { name, forced_tag: false }, ..} => name,
             token => return token.span.syntax("Expected an identifier as parameter name".to_string()),
         };
 
@@ -170,12 +170,12 @@ impl Parser {
             self.parse_expression(tokens)
         } else {
             match tokens.remove(0).kind {
-                TokenKind::Tag(tag) => {
+                TokenKind::Ident { name: tag, forced_tag: true } => {
                     self.blockdefs.get(&BlockTag::from(tag.as_str()), &block.span)?
                             .parse_expression(block.span, vec![], vec![], self)
                 }
                 TokenKind::Underscore => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
-                TokenKind::Ident(name) => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
+                TokenKind::Ident { name, .. } => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
                 TokenKind::Literal(literal) => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
                 TokenKind::Group(Delimeter::Parens, tokens) => self.parse_expression(tokens),
                 TokenKind::Group(Delimeter::Brackets, body) => {

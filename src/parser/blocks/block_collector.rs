@@ -13,7 +13,7 @@ fn is_block_end_token(token: &TokenKind, collect_operators: bool) -> bool {
 }
 
 fn starts_tagged_block(tokens: &[Token]) -> bool {
-    matches!(tokens, [Token { kind: TokenKind::Ident(_) | TokenKind::Tag(_), .. }, second, ..]
+    matches!(tokens, [Token { kind: TokenKind::Ident { .. }, .. }, second, ..]
         if !matches!(second.kind, TokenKind::Group(Delimeter::Parens | Delimeter::Brackets, _)))
 }
 
@@ -56,8 +56,8 @@ impl BlockCollector {
         }
         let block = match token.kind {
             TokenKind::Underscore if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
-            TokenKind::Ident(ref name) if peeked_is_operator_or_none && !header_can_start_with_operator(name) => self.collect_anonymous_block(vec![token])?,
-            TokenKind::Tag(_) if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
+            TokenKind::Ident { ref name, forced_tag: false } if peeked_is_operator_or_none && !header_can_start_with_operator(name) => self.collect_anonymous_block(vec![token])?,
+            TokenKind::Ident { forced_tag: true, .. } if peeked_is_operator_or_none => self.collect_anonymous_block(vec![token])?,
             TokenKind::Literal(_) => self.collect_anonymous_block(vec![token])?,
             TokenKind::Group(Delimeter::Parens, tokens) => self.collect_anonymous_block(tokens)?,
             TokenKind::Group(_, _) => self.collect_anonymous_block(vec![token])?,

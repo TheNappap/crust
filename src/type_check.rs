@@ -509,6 +509,14 @@ mod tests {
     }
 
     #[test]
+    fn forced_tag_in_name_position() {
+        for source in ["fn foo!() {\n}\n", "struct S! {\n    x: int,\n}\n", "fn f(x!: int) {\n}\n", "fn f(x: int!) {\n}\n",
+                       "enum E {\n    A,\n}\nfn main() {\n    match .E::A {\n        case E::A!: println \"a\";\n    }\n}\n"] {
+            assert!(parse(source).is_err(), "Should be a syntax error: {}", source);
+        }
+    }
+
+    #[test]
     fn unknown_function() {
         let err = check(".nope();").expect_err("Should fail on an unknown function");
         assert!(err.to_string().contains("No function found with this name: nope"), "{}", err);

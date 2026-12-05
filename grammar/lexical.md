@@ -25,14 +25,15 @@ Newlines at the start and end of a bracket group are dropped.
 
 ```ebnf
 word  = ( letter | digit | "_" ) , { letter | digit | "_" } ;
-IDENT = word ;           (* not made only of digits and underscores *)
-TAG   = word , "!" ;     (* no whitespace before "!" *)
+IDENT = word , [ "!" ] ;  (* not only digits and underscores, no whitespace before "!" *)
 UNDERSCORE = "_" ;
 ```
 
 - An `IDENT` is a word that contains at least one letter, for example `x`, `my_var` or `Data`.
-- A `TAG` is a word followed directly by `!`, for example `true!` or `call!`. It always names a
-  [block](blocks.md#tags), even in positions where a plain identifier would be read as a variable.
+- Whether an `IDENT` is the tag of a [block](blocks.md#tags) or a variable depends on where it is.
+  A `!` directly after the word, as in `true!` or `call!`, makes it a **forced tag**: it always
+  names a block, even where a plain identifier would be read as a variable. `a!=b` is still
+  `a != b`.
 - A single `_` is the `UNDERSCORE` token (used for wildcard patterns).
 
 Crust has no reserved words. Keywords like `let` or `if` are only special at the start of a block,

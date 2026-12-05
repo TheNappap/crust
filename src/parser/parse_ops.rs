@@ -284,7 +284,7 @@ mod tests {
 
     fn to_s_expr(tree: &OpsTree) -> String {
         let token = |token: &Token| match &token.kind {
-            TokenKind::Ident(name) => name.clone(),
+            TokenKind::Ident { name, .. } => name.clone(),
             TokenKind::Literal(Literal::Int(n)) => n.to_string(),
             kind => OperatorKind::from(kind).map(|op| op.to_string()).unwrap_or(format!("{:?}", kind)),
         };
@@ -374,15 +374,15 @@ mod tests {
                     Box::new(OpsTree::BinOp(OperatorKind::Dot, Span::new(Position::new(0, 12), Position::new(0, 16)), 
                         Box::new(OpsTree::UnOp(OperatorKind::Dot, Span::new(Position::new(0, 0), Position::new(0, 5)), 
                             Box::new(OpsTree::BinOp(OperatorKind::ColonColon, Span::new(Position::new(0, 5), Position::new(0, 12)), 
-                                Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Ident("Data".into()), Span::new(Position::new(0, 1), Position::new(0, 5)))]))), 
+                                Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::ident("Data"), Span::new(Position::new(0, 1), Position::new(0, 5)))]))), 
                                 Box::new(OpsTree::Leaf(Operand::Tokens(vec![
-                                    Token::new(TokenKind::Ident("new".into()), Span::new(Position::new(0, 7), Position::new(0, 10))),
+                                    Token::new(TokenKind::ident("new"), Span::new(Position::new(0, 7), Position::new(0, 10))),
                                     Token::new(TokenKind::Group(Delimeter::Parens, vec![]), Span::new(Position::new(0, 10), Position::new(0, 12)))
                                 ])))
                             ))
                         )), 
                         Box::new(OpsTree::Leaf(Operand::Tokens(vec![
-                            Token::new(TokenKind::Ident("a".into()), Span::new(Position::new(0, 13), Position::new(0, 14))),
+                            Token::new(TokenKind::ident("a"), Span::new(Position::new(0, 13), Position::new(0, 14))),
                             Token::new(TokenKind::Group(Delimeter::Parens, vec![]), Span::new(Position::new(0, 14), Position::new(0, 16)))
                         ])))
                     )),
@@ -390,7 +390,7 @@ mod tests {
                 )), 
                 Box::new(OpsTree::BinOp(OperatorKind::Slash, Span::new(Position::new(0, 22), Position::new(0, 28)), 
                     Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Literal(Literal::Int(3)), Span::new(Position::new(0, 20), Position::new(0, 22)))]))), 
-                    Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::Ident("R".into()), Span::new(Position::new(0, 24), Position::new(0, 28)))])))
+                    Box::new(OpsTree::Leaf(Operand::Tokens(vec![Token::new(TokenKind::ident("R"), Span::new(Position::new(0, 24), Position::new(0, 28)))])))
                 ))
             );
         assert_eq!(ops_tree, reference);

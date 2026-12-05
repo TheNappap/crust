@@ -11,7 +11,7 @@ and body are interpreted. The per-tag rules are listed in [syntax.md](syntax.md)
 
 ```ebnf
 block     = tag , header , [ body ] , [ chain ] ;
-tag       = IDENT | TAG | operator ;
+tag       = IDENT | operator ;
 header    = { token } ;
 body      = ":" , { token }                 (* one-line body *)
           | "=" , { token }                 (* value body: the rest of the statement *)
@@ -37,7 +37,7 @@ The first token of a block decides what kind of block it is:
 | First token | Block |
 | --- | --- |
 | `IDENT` followed by another token (not an operator) | Tagged block, for example `let x = 1` or `if x { … }` |
-| `TAG` (`word!`) | Tagged block, even when nothing or an operator follows, for example `true!` or `call! f()` |
+| `IDENT` with `!` (a forced tag) | Tagged block, even when nothing or an operator follows, for example `true!` or `call! f()` |
 | Operator | Operator block (`-x`, `.f()`, `a + b`, see [expressions](syntax.md#expressions)) |
 | Literal, `IDENT` on its own, `_`, or a bracket group | Anonymous block, which is a plain expression |
 

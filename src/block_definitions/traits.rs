@@ -14,7 +14,7 @@ impl BlockDefinition for TraitBlock {
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         assert!(header.len() == 1);
-        let Some(TokenKind::Ident(name)) = header.first().map(|t|&t.kind) else {
+        let Some(TokenKind::Ident { name, forced_tag: false }) = header.first().map(|t|&t.kind) else {
             return span.syntax("Expected symbol as type name".into());
         };
 

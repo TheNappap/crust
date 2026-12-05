@@ -57,7 +57,7 @@ impl Type {
         use crate::lexer::Literal::*;
         use TokenKind::*;
         let ty = match token.kind {
-            Ident(ty) => match ty.as_str() {
+            Ident { name: ty, forced_tag: false } => match ty.as_str() {
                 "int" => Type::Int,
                 "float" => Type::Float,
                 "string" => Type::String,
@@ -66,11 +66,12 @@ impl Type {
             }
             Group(Delimeter::Brackets, tokens) => {
                 match tokens.as_slice() {
-                    [token @ Token{kind: Ident(_), ..}, Token{kind: Semicolon, ..}, Token{kind: Literal(Int(n)), ..}] =>
+                    [token @ Token{kind: Ident { forced_tag: false, .. }, ..}, Token{kind: Semicolon, ..}, Token{kind: Literal(Int(n)), ..}] =>
                         Type::Array(Box::new(Type::from(token.clone())?), *n as usize),
                     _ => return token.span.syntax("Unknown type".into())
                 }
             }
+            Ident { forced_tag: true, .. } => return token.span.syntax("A type name can't end with `!`".into()),
             kind => unreachable!("token for type: {:?}", kind),
         };
         Ok(ty)
