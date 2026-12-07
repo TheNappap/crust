@@ -26,7 +26,7 @@ impl Point {
 
 fn main() {
     let p = .Point{x: 3, y: 4}
-    println "sum: %i", p.sum();
+    println "sum: {}", p.sum();
 
     let total = iter 1..6
                 map x: x * x
@@ -34,7 +34,7 @@ fn main() {
                 fold 0, acc, x {
                     acc + x
                 }
-    println "total: %i", total;
+    println "total: {}", total;
 }
 ```
 
@@ -46,7 +46,7 @@ fn main() {
 - `if`/`else`, `while` and `match`/`case` pattern matching on enums
 - Iterators over ranges and arrays with chained `map`, `filter`, `for` and `fold`
 - Block expressions (`{ … }`) that evaluate to their last statement
-- Formatted output with `print` and `println`, using printf-style format strings
+- Formatted output with `print` and `println`, using a subset of Rust-style format strings
 - Type inference for local variables
 
 ## Getting started
@@ -54,8 +54,8 @@ fn main() {
 ### Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer (the crate uses edition 2024)
-- **Windows** with the MSVC linker (`link.exe`, included in the Visual Studio Build Tools) and the
-  Windows 10/11 SDK. The generated code calls the Universal C Runtime (`ucrt.lib`) for output.
+- A native linker and C runtime for the host platform. On Windows, install the Visual Studio
+  C++ Build Tools and Windows SDK.
 
 ### Build the compiler
 
@@ -65,22 +65,33 @@ cargo build
 
 ### Compile and run a Crust program
 
-The compiler takes a single source file and writes `main.o` to the current directory:
+The compiler takes a single source file and writes `main.o` and a Rust printing library
+(`main_print.lib` on MSVC, `libmain_print.a` elsewhere) to the current directory.
+The `rustc` command must be available on `PATH` when compiling:
 
 ```powershell
 cargo run -- test.cr
 ```
 
-Then link the object file into an executable. Run this in a *Developer PowerShell / Command Prompt
-for Visual Studio* so `link` is on your `PATH`, and adjust the SDK version to the one you have
-installed:
+On x64 Windows, `.\build_and_link.cmd` compiles the example and links both outputs; it
+initializes the Visual Studio build environment if necessary. Alternatively, link manually
+from an x64 *Developer PowerShell / Command Prompt for Visual Studio*:
 
 ```powershell
-link /OUT:main.exe /ENTRY:main /LibPath:"C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64" main.o "C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64\ucrt.lib"
+link /OUT:main.exe main.o main_print.lib kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib /defaultlib:msvcrt
 .\main.exe
 ```
 
-[build_and_link.cmd](build_and_link.cmd) and [link_cmd.txt](link_cmd.txt) contain the same commands.
+On Unix-like systems, use the platform's C compiler and native libraries, for example on Linux:
+
+```sh
+cc main.o libmain_print.a -o main -ldl -lpthread -lm
+./main
+```
+
+The native libraries needed by Rust can vary by target and toolchain; pass
+`--print native-static-libs` to `rustc` when compiling a static library to inspect them.
+[build_and_link.cmd](build_and_link.cmd) and [link_cmd.txt](link_cmd.txt) contain the Windows commands.
 [test.cr](test.cr) is an example program that covers most of the language.
 
 ### Run the tests

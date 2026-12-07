@@ -85,7 +85,7 @@ pub enum ExpressionKind {
     Group(Vec<Expression>),
     Literal(Literal),
     Void,
-    AddrOf(Vec<Expression>),
+    Print(Vec<Expression>, bool),
     Symbol(String),
     Path(Path),
     BinOp(BinOpKind, Box<Expression>, Box<Expression>),

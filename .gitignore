@@ -1,3 +1,5 @@
 /target
 main.exe
 main.o
+main_print.lib
+libmain_print.a

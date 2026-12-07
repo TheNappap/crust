@@ -6,7 +6,7 @@ use std::ops::{RangeFrom, Range};
 use cranelift_codegen::entity::EntityRef;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{I8, I32, I64};
-use cranelift_codegen::ir::{Block, FuncRef, Function, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, TrapCode, UserFuncName, Value};
+use cranelift_codegen::ir::{AbiParam, Block, FuncRef, Function, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, TrapCode, UserFuncName, Value};
 
 use cranelift_codegen::verifier::verify_function;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable, Switch};
@@ -20,11 +20,13 @@ use crate::parser::{BinOpKind, Expression, ExpressionKind, Fn, OrderedMap, Path,
 
 use super::comp_kind::CompKind;
 use super::gen_type::GenType;
+use super::print_bridge::PrintBridge;
 
 pub fn create_fn<'codegen>(
     fun_ctx: &'codegen mut FunctionBuilderContext,
     data_ctx: &'codegen mut DataDescription,
     module: &'codegen mut ObjectModule,
+    print_bridge: &'codegen mut PrintBridge,
     fun: &Fn,
 ) -> Result<Function> {
     let mut sig = module.make_signature();
@@ -34,6 +36,9 @@ pub fn create_fn<'codegen>(
     }
     let ty = GenType::from_type(fun.signature().returns(), module)?;
     ty.add_to_params(&mut sig.returns);
+    if is_void_main(fun.signature()) {
+        sig.returns.push(AbiParam::new(I32));
+    }
 
     let mut func = Function::with_name_signature(UserFuncName::user(0, 0), sig);
     let builder = FunctionBuilder::new(&mut func, fun_ctx);
@@ -41,6 +46,8 @@ pub fn create_fn<'codegen>(
     let ctx = FunctionCodegenContext {
         data_ctx,
         module,
+        print_bridge,
+        returns_exit_code: is_void_main(fun.signature()),
         path: fun.signature().path().clone(),
         variables: HashMap::new(),
         functions: HashMap::new(),
@@ -57,6 +64,11 @@ pub fn create_fn<'codegen>(
     Ok(func)
 }
 
+fn is_void_main(signature: &Signature) -> bool {
+    signature.self_ty().is_none()
+        && signature.path().to_string() == "main"
+        && *signature.returns() == Type::Void
+}
 
 struct Counter {
     iter: RangeFrom<usize>,
@@ -75,6 +87,8 @@ impl Counter {
 struct FunctionCodegenContext<'codegen> {
     data_ctx: &'codegen mut DataDescription,
     module: &'codegen mut ObjectModule,
+    print_bridge: &'codegen mut PrintBridge,
+    returns_exit_code: bool,
     path: Path,
     variables: HashMap<String, StackSlot>,
     functions: HashMap<Path, FuncRef>,
@@ -171,9 +185,12 @@ impl<'codegen> FunctionCodegen<'codegen> {
             ExpressionKind::Literal(literal) => {
                 vec![self.create_literal(literal)?]
             },
-            ExpressionKind::AddrOf(expressions) => {
+            ExpressionKind::Print(expressions, newline) => {
                 let values = try_option!(self.create_expression_list(expressions));
-                self.create_pointer_to_stack_slot(&values)?
+                let types: Vec<_> = expressions.iter().map(|expr| expr.ty.clone()).collect();
+                let name = self.ctx.print_bridge.add(&types[1..], *newline);
+                let signature = Signature::new(None, name.into(), types, Type::Void);
+                self.create_fn_call(&signature, &values)?
             }
             ExpressionKind::Symbol(name) => {
                 let symbol = Symbol { name: name.clone(), ty: expression.ty.clone() };
@@ -263,6 +280,9 @@ impl<'codegen> FunctionCodegen<'codegen> {
                 }
                 let ty = GenType::from_type(signature.returns(), self.ctx.module)?;
                 ty.add_to_params(&mut sig.returns);
+                if is_void_main(signature) {
+                    sig.returns.push(AbiParam::new(I32));
+                }
                 sig
             };
 
@@ -276,7 +296,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
         };
 
         let inst = self.builder.ins().call(callee, &param_values);
-        let return_values = self.builder.inst_results(inst).to_vec();
+        let return_values = if is_void_main(signature) { vec![] } else { self.builder.inst_results(inst).to_vec() };
         Ok(return_values)
     }
 
@@ -284,9 +304,13 @@ impl<'codegen> FunctionCodegen<'codegen> {
         &mut self,
         expr: &Expression,
     ) -> Result<Option<Vec<Value>>> {
-        if let Some(values) = self.create_expression(expr)? {
+        if let Some(mut values) = self.create_expression(expr)? {
+            if self.ctx.returns_exit_code {
+                values.push(self.builder.ins().iconst(I32, 0));
+            }
             self.builder.ins().return_(&values);
         }
+
         Ok(None)
     }
 
@@ -649,11 +673,6 @@ impl<'codegen> FunctionCodegen<'codegen> {
         } else {
             Ok(Some(vec![]))
         }
-    }
-
-    fn create_pointer_to_stack_slot(&mut self, values: &[Value]) -> Result<Vec<Value>> {
-        let stack_slot = self.create_stack_slot(values, 8*values.len() as u32);
-        Ok(vec![self.builder.ins().stack_addr(I64, stack_slot, 0)])
     }
 
     fn create_literal(&mut self, literal: &Literal) -> Result<Value> {

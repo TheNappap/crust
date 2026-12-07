@@ -3,7 +3,7 @@ use itertools::Itertools;
 
 use crate::{
     lexer::{Literal, Span, Token}, parser::{
-        BinOpKind, ExpressionKind, Parser, Signature, Type, Expression
+        ExpressionKind, Parser, Expression
     }, utils::{Result, ThrowablePosition}
 };
 
@@ -23,7 +23,7 @@ impl BlockDefinition for Print {
     }
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
-        parse_print(span, header, body, parser, None)
+        parse_print(span, header, body, parser, false)
     }
     
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -45,7 +45,7 @@ impl BlockDefinition for PrintLn {
     }
 
     fn parse(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
-        parse_print(span, header, body, parser, Some("\n".into()))
+        parse_print(span, header, body, parser, true)
     }
     
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -53,34 +53,13 @@ impl BlockDefinition for PrintLn {
     }
 }
 
-fn parse_print(span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser, add: Option<String>) -> Result<ExpressionKind> {
+fn parse_print(span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser, newline: bool) -> Result<ExpressionKind> {
     assert!(body.is_empty());
     let mut params: Vec<_> = parser.iter_expression(header).try_collect()?;
     
     let string_expr = if params.is_empty() { Expression::new(ExpressionKind::Literal(Literal::String("".into())), span.clone()) }
                                   else { params.remove(0) };
     
-    let string_expr = if let Some(add_str) = add {
-        let span = string_expr.span.to_owned();
-        let add_token = Expression::new(ExpressionKind::Literal(Literal::String(add_str)), span.clone());
-        let token = ExpressionKind::BinOp(BinOpKind::Add, Box::new(string_expr.clone()), Box::new(add_token));
-        Expression::new_typed(token, span, Type::String)
-    } else { string_expr.clone() };
-
-    let args_expr = if !params.is_empty() {
-        ExpressionKind::AddrOf(params)
-    } else {
-        ExpressionKind::Literal(Literal::Int(0))
-    };
-
-    Ok(ExpressionKind::Call(
-        Signature::new(None, "__stdio_common_vfprintf".into(),vec![Type::Int,Type::Int,Type::String,Type::Int,Type::Int],Type::Void),
-        vec![
-            Expression::new(ExpressionKind::Literal(Literal::Int(0)), span.clone()),
-            Expression::new(ExpressionKind::Call(Signature::new(None, "__acrt_iob_func".into(), vec![Type::Int], Type::Int), vec![Expression::new(ExpressionKind::Literal(Literal::Int(1)), span.clone())]), span.clone()),
-            string_expr, 
-            Expression::new(ExpressionKind::Literal(Literal::Int(0)), span.clone()), 
-            Expression::new(args_expr, span.clone()),
-        ],
-    ))
+    params.insert(0, string_expr);
+    Ok(ExpressionKind::Print(params, newline))
 }

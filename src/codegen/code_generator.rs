@@ -8,6 +8,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule, ObjectProduct};
 use crate::utils::{Result, Error, ErrorKind};
 use crate::lexer::Position;
 use crate::parser::{SyntaxTree, Fn};
+use super::print_bridge::PrintBridge;
 
 impl From<CodegenError> for Error {
     fn from(e: CodegenError) -> Self {
@@ -19,6 +20,7 @@ pub struct Codegen {
     pub fun_ctx: FunctionBuilderContext,
     pub data_ctx: DataDescription,
     pub module: ObjectModule,
+    pub print_bridge: PrintBridge,
 }
 
 impl Codegen {
@@ -33,17 +35,18 @@ impl Codegen {
             fun_ctx: FunctionBuilderContext::new(),
             data_ctx: DataDescription::new(),
             module,
+            print_bridge: PrintBridge::default(),
         })
     }
 
-    pub fn compile(mut self, syntax_tree: SyntaxTree) -> Result<ObjectProduct> {
+    pub fn compile(mut self, syntax_tree: SyntaxTree) -> Result<(ObjectProduct, String)> {
         for fun in syntax_tree.hidden_fns_impls() {
             self.compile_fn(fun, Linkage::Local)?;
         }
         for fun in syntax_tree.fns_impls() {
             self.compile_fn(fun, Linkage::Export)?;
         }
-        Ok(self.module.finish())
+        Ok((self.module.finish(), self.print_bridge.source()))
     }
 
     pub fn compile_fn(&mut self, fun: &Fn, linkage: Linkage) -> Result<()> {
@@ -52,6 +55,7 @@ impl Codegen {
             &mut self.fun_ctx,
             &mut self.data_ctx,
             &mut self.module,
+            &mut self.print_bridge,
             fun,
         )?;
 

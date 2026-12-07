@@ -165,16 +165,17 @@ print   = "print"   , [ expression , { "," , expression } ] ;
 println = "println" , [ expression , { "," , expression } ] ;
 ```
 
-The first expression is a printf-style format string, the others are its arguments. `println`
-adds a newline, and `println;` prints an empty line.
+The first expression is a Rust-style format string, which can be computed at runtime. The
+remaining expressions are its arguments. `println` adds a newline, and `println;` prints an
+empty line. Values use Rust's display formatting; booleans print as `true` or `false`.
 
-| Specifier | Type |
-| --- | --- |
-| `%i` | `int`, `bool`, enums |
-| `%f`, `%.2f` | `float` |
-| `%s` | `string` |
+Supported placeholders are `{}` and positional indexes such as `{1}`. Escape literal braces
+with `{{` and `}}`. Width, alignment (`<`, `>` or `^`) and precision are supported, for
+example `{:>8.2}`. Other Rust formatting options, including named arguments, dynamic width
+and debug formatting, are not supported. Invalid formats and missing arguments terminate the
+program with an error.
 
-An array argument passes all of its elements: `println "[%i, %i]", data.arr;`.
+An array argument passes all of its elements: `println "[{}, {}]", data.arr;`.
 
 ### Return
 
@@ -258,7 +259,7 @@ an array. Chain transforms with `=>` or by starting the next one on a new line.
 
 ```rust
 iter 0..3 => for i {
-    println "%i", i;
+    println "{}", i;
 }
 
 let sum = iter 3..7

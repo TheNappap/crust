@@ -96,7 +96,7 @@ impl FunctionPaths {
             }
             ExpressionKind::New(_, values)
             | ExpressionKind::Array(values)
-            | ExpressionKind::AddrOf(values) => {
+            | ExpressionKind::Print(values, _) => {
                 for value in values {
                     self.expression(value, parent)?;
                 }

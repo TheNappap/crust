@@ -277,7 +277,7 @@ impl<'f> TypeCheck<'f> {
                 Type::Void
             },
             ExpressionKind::Fold(iter, var_symbol, accumulator, for_body) => {
-                if let Some(acc) = accumulator {
+                if let Some(acc) = accumulator.as_mut() {
                     let ty = self.check_expression(&mut acc.0)?;
                     assert!(acc.1.ty == Type::Inferred);
                     acc.1.ty = ty;
@@ -297,7 +297,6 @@ impl<'f> TypeCheck<'f> {
                         for expr in for_body {
                             self.check_expression(expr)?;
                         }
-                        Type::Void
                     } else if let Type::Range(_) = *iter_ty {
                         if var_symbol.ty == Type::Inferred {
                             var_symbol.ty = Type::Int;
@@ -309,10 +308,10 @@ impl<'f> TypeCheck<'f> {
                         for expr in for_body {
                             self.check_expression(expr)?;
                         }
-                        Type::Void
                     } else {
                         return expr.span.type_("Expected array or range as iterator".into());
                     }
+                    accumulator.as_ref().map_or(Type::Void, |(_, symbol)| symbol.ty.clone())
                 } else {
                     return expr.span.type_("Expected iter as input for loop block".into());
                 }
@@ -346,11 +345,15 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::Literal(Literal::Float(_)) => Type::Float,
             ExpressionKind::Literal(Literal::Bool(_)) => Type::Bool,
             ExpressionKind::Literal(Literal::String(_)) => Type::String,
-            ExpressionKind::AddrOf(exprs) => {
-                for expr in exprs {
+            ExpressionKind::Print(exprs, _) => {
+                let (format, args) = exprs.split_first_mut().expect("Print must have a format");
+                if self.check_expression(format)? != Type::String {
+                    return format.span.type_("Expected string as print format".into());
+                }
+                for expr in args {
                     self.check_expression(expr)?;
                 }
-                Type::Int
+                Type::Void
             },
             ExpressionKind::BinOp(kind, param1, param2) => {
                 let ty = self.check_expression(param1)?;

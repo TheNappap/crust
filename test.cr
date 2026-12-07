@@ -38,14 +38,6 @@ impl Option {
     }
 }
 
-fn print_bool(bool: bool) -> string {
-    if bool {
-        "true"
-    } else {
-        "false"
-    }
-}
-
 fn main() {
     .basics(); 
     .loops_and_arrays();
@@ -68,16 +60,16 @@ fn pattern_matching() {
 
 fn impl_blocks() {
     println "Impl blocks:";
-    println "full fn method a(): %i", .Data::a(.Data::new());
-    println "method call a(): %i", .Data::new().a();
-    println "static fn data member b: %i", .Data::new().b;
+    println "full fn method a(): {}", .Data::a(.Data::new());
+    println "method call a(): {}", .Data::new().a();
+    println "static fn data member b: {}", .Data::new().b;
 
     let option = .Option::Some;
-    println "What is this? %s", option.some_func();
+    println "What is this? {}", option.some_func();
 
     let data = .Data::new();
-    println "trait method call num(): %i", data.num();
-    println "trait method call double_num(): %i", data.double_num();
+    println "trait method call num(): {}", data.num();
+    println "trait method call double_num(): {}", data.double_num();
     println;
 }
 
@@ -86,16 +78,16 @@ fn custom_data(data: Data) {
 
     mut data.b = 333;
     mut .data.arr[1] = 4;
-    println "custom data member a: %i", data.a;
-    println "custom data member b: %i", data.b;
-    println "custom data member arr: [%i, %i]", data.arr;
+    println "custom data member a: {}", data.a;
+    println "custom data member b: {}", data.b;
+    println "custom data member arr: [{}, {}]", data.arr;
 
     let variant = .Option::None;
-    println "enum variant None: %i", variant;
+    println "enum variant None: {}", variant;
     mut variant = .Option::Some;
-    println "enum variant Some: %i", variant;
+    println "enum variant Some: {}", variant;
     if variant == .Option::Some {
-        println "if enum variant Some: %i", variant;
+        println "if enum variant Some: {}", variant;
     }
 
     println;
@@ -109,7 +101,7 @@ fn groups() {
             let b = a + 5;
             b
         }
-        println "group result: %i", group;
+        println "group result: {}", group;
     }
     println;
 }
@@ -119,7 +111,7 @@ fn loops_and_arrays() {
 
     let add = 0;
     while add < 100 {
-        println "%i %s", add, .print_bool(add == 50);
+        println "{} {}", add, add == 50;
         mut add = 25 + add;
     }
 
@@ -127,13 +119,13 @@ fn loops_and_arrays() {
     let row = 1;
     mut .arr[row] = [8,9];
     mut .arr[2][1] = 12;
-    println "array[1][0]: %i", .arr[1][0];
-    println "array[2][1]: %i", .arr[2][1];
-    println "Data.arr[0]: %i", .Data::new().arr[0];
+    println "array[1][0]: {}", .arr[1][0];
+    println "array[2][1]: {}", .arr[2][1];
+    println "Data.arr[0]: {}", .Data::new().arr[0];
 
     iter 0..3 => for i: if i == 1 {
         iter arr => for i {
-            println "iter array %i %i", i;
+            println "iter array {} {}", i;
         }
     }
 
@@ -142,10 +134,10 @@ fn loops_and_arrays() {
                 map y: y*2
                 filter z: z<14
                 fold 0, acc, w {
-                    println "transformed range %i", w;
+                    println "transformed range {}", w;
                     acc+w
                 }
-    println "folded range %i", folded_range;
+    println "folded range {}", folded_range;
 
     println;
 }
@@ -166,20 +158,20 @@ fn basics() {
         let false = false!;
 
         print var;
-        print "%i", .plus_one(2,3);
-        println "%.2f", var2;
-        println "one word %s", "second word";
-        println "concat string: %s", concat;
+        print "{}", .plus_one(2,3);
+        println "{:.2}", var2;
+        println "one word {}", "second word";
+        println "concat string: {}", concat;
         let left = "left";
         let joined = left + "right";
-        println "concat keeps operands: %s %s", left, joined;
-        println "bool: %s", .print_bool(!false);
+        println "concat keeps operands: {} {}", left, joined;
+        println "bool: {}", !false;
     } else {
         return;
     }
-    println "%s %i %i %i %i %i", "Operations:", 6/3, 5*6, 4+4, 34-35, 5*-4 - --9/3;
-    println "Left to right: %i %i %i %i", 10 - 4 - 3, 100 / 10 / 2, 2 - 3 + 4, .Data::new().a() - 8 - 70;
-    println "Comparisons: %i %i %i %i", true! != false!, "abc" < "abd", "a" == "a", [1, 2] == [1, 2];
+    println "{} {} {} {} {} {}", "Operations:", 6/3, 5*6, 4+4, 34-35, 5*-4 - --9/3;
+    println "Left to right: {} {} {} {}", 10 - 4 - 3, 100 / 10 / 2, 2 - 3 + 4, .Data::new().a() - 8 - 70;
+    println "Comparisons: {} {} {} {}", true! != false!, "abc" < "abd", "a" == "a", [1, 2] == [1, 2];
 
     println;
 }

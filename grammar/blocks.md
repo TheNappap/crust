@@ -79,7 +79,7 @@ if cond { … } else { … }           // `else` takes the `if` as input
 
 iter 0..10 => map x: x + 1         // `map` takes the iterator as input
             filter x: x < 5        // newline ends the `map` body, `filter` is chained
-            for x { println "%i", x; }
+            for x { println "{}", x; }
 ```
 
 Blocks that need an input (`else`, `map`, `filter`, `for`, `fold`) can only appear in a chain.
@@ -102,7 +102,7 @@ does **not** end a statement:
 ```rust
 let x = 5;          // ✔
 let y = x + 1       // ✘ the next line would be chained into this block
-println "%i", y;
+println "{}", y;
 ```
 
 ### Values of bodies

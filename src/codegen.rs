@@ -6,22 +6,30 @@ use crate::{
 use cranelift_codegen::verifier::VerifierErrors;
 use cranelift_module::ModuleError;
 use std::{fs::File, io::Write};
+use std::path::Path;
 
 mod code_generator;
 mod fn_gen;
 mod gen_type;
 mod comp_kind;
+pub(crate) mod print_bridge;
 
 pub fn build(syntax_tree: SyntaxTree) -> Result<()> {
-    let mem = Codegen::new()?
-        .compile(syntax_tree)?
-        .emit()
-        .map_err(|err|Error::new(ErrorKind::Codegen, err.to_string(), Position::zero()))?;
+    let (mem, bridge) = compile(syntax_tree)?;
+    let print_library = if cfg!(target_env = "msvc") { "main_print.lib" } else { "libmain_print.a" };
+    print_bridge::compile(&bridge, Path::new(print_library))?;
 
     File::create("main.o")
         .and_then(|mut file| file.write_all(&mem))
         .map_err(|err|Error::new(ErrorKind::Codegen, err.to_string(), Position::zero()))?;
     Ok(())
+}
+
+pub(crate) fn compile(syntax_tree: SyntaxTree) -> Result<(Vec<u8>, String)> {
+    let (object, bridge) = Codegen::new()?.compile(syntax_tree)?;
+    let bytes = object.emit()
+        .map_err(|err|Error::new(ErrorKind::Codegen, err.to_string(), Position::zero()))?;
+    Ok((bytes, bridge))
 }
 
 impl From<ModuleError> for Error {
@@ -77,6 +85,14 @@ mod tests {
     }
 
     #[test]
+    fn compile_void_main_call() -> Result<()> {
+        let mut tree = parser::parse("fn main() { return; }\nfn caller() { .main(); }")?;
+        type_check::type_check(&mut tree)?;
+        Codegen::new()?.compile(tree)?;
+        Ok(())
+    }
+
+    #[test]
     fn compile_qualified_nested_functions() -> Result<()> {
         let source = r#"
             fn helper() -> int { 100 }
@@ -126,4 +142,5 @@ mod tests {
         Codegen::new()?.compile(tree)?;
         Ok(())
     }
+
 }

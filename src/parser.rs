@@ -235,18 +235,9 @@ mod tests {
         let syntax_tree = parse(s)?;
 
         let print_call = |string: String, span: Span, literal_start_pos: Position| {
-            Expression::new(ExpressionKind::Call(
-                Signature::new(None, "__stdio_common_vfprintf".into(),vec![Type::Int,Type::Int,Type::String,Type::Int,Type::Int],Type::Void),
-                vec![
-                    Expression::new(ExpressionKind::Literal(Literal::Int(0)), span.clone()), 
-                    Expression::new(ExpressionKind::Call(Signature::new(None, "__acrt_iob_func".into(), vec![Type::Int], Type::Int), 
-                        vec![Expression::new(ExpressionKind::Literal(Literal::Int(1)), span.clone())])
-                    , span.clone()), 
-                    Expression::new(ExpressionKind::Literal(Literal::String(string)), Span::new(literal_start_pos, span.end())), 
-                    Expression::new(ExpressionKind::Literal(Literal::Int(0)), span.clone()), 
-                    Expression::new(ExpressionKind::Literal(Literal::Int(0)), span.clone())
-                ],
-            ), span.clone())
+            Expression::new(ExpressionKind::Print(vec![
+                Expression::new(ExpressionKind::Literal(Literal::String(string)), Span::new(literal_start_pos, span.end())),
+            ], false), span.clone())
         };
 
         assert_eq!(

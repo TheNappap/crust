@@ -23,6 +23,7 @@ fn build() -> Result<(), String> {
 
 fn main() {
     if let Err(error) = build() {
-        println!("{}", error);
+        eprintln!("{}", error);
+        std::process::exit(1);
     }
 }
