@@ -6,6 +6,9 @@ mod type_check;
 mod std_lib;
 mod utils;
 
+#[cfg(test)]
+mod tests;
+
 fn build() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     let filename = args
