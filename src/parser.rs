@@ -169,20 +169,20 @@ impl Parser {
         let expr = if tokens.len() > 1 {
             self.parse_expression(tokens)
         } else {
-            match tokens.remove(0).kind {
-                TokenKind::Ident { name: tag, forced_tag: true } => {
+            match tokens.remove(0) {
+                Token { kind: TokenKind::Ident { name: tag, forced_tag: true }, .. } => {
                     self.blockdefs.get(&BlockTag::from(tag.as_str()), &block.span)?
                             .parse_expression(block.span, vec![], vec![], self)
                 }
-                TokenKind::Underscore => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
-                TokenKind::Ident { name, .. } => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
-                TokenKind::Literal(literal) => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
-                TokenKind::Group(Delimeter::Parens, tokens) => self.parse_expression(tokens),
-                TokenKind::Group(Delimeter::Brackets, body) => {
+                Token { kind: TokenKind::Underscore, .. } => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
+                Token { kind: TokenKind::Ident { name, .. }, .. } => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
+                Token { kind: TokenKind::Literal(literal), .. } => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
+                Token { kind: TokenKind::Group(Delimeter::Parens, tokens), .. } => self.parse_expression(tokens),
+                token @ Token { kind: TokenKind::Group(Delimeter::Brackets, _), .. } => {
                     self.blockdefs.get(&BlockTag::from("array"), &block.span)?
-                            .parse_expression(block.span, body, vec![], self)
+                            .parse_expression(block.span, vec![token], vec![], self)
                 }
-                TokenKind::Group(Delimeter::Braces, body) => {
+                Token { kind: TokenKind::Group(Delimeter::Braces, body), .. } => {
                     self.blockdefs.get(&BlockTag::from("group"), &block.span)?
                             .parse_expression(block.span, vec![], body, self)
                 }

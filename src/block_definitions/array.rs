@@ -16,11 +16,19 @@ impl BlockDefinition for Array {
         "array"
     }
 
-    fn parse(&self, _span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
+    fn parse(&self, span: &Span, mut header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         assert!(body.is_empty());
-        // TODO only allow brackets for params
-        let list = parser.iter_expression(header).try_collect()?;
-        Ok(ExpressionKind::Array(list))
+        if header.len() != 1 {
+            return span.syntax("Array parameters must be enclosed in brackets".into());
+        }
+
+        let bracket_token = header.pop().unwrap();
+        if let TokenKind::Group(Delimeter::Brackets, params) = bracket_token.kind {
+            let list = parser.iter_expression(params).try_collect()?;
+            Ok(ExpressionKind::Array(list))
+        } else {
+            span.syntax("Array parameters must be enclosed in brackets".into())
+        }
     }
 
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -63,5 +71,41 @@ impl BlockDefinition for Index {
 
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
         span.syntax("Unexpected input, block doesn't handle input".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use itertools::Itertools;
+
+    use super::*;
+    use crate::lexer::{Literal, TokenStream};
+
+    fn parse_expression(source: &str) -> Result<ExpressionKind> {
+        let tokens = TokenStream::from(source).try_collect()?;
+        Ok(Parser::new().parse_expression(tokens)?.kind)
+    }
+
+    #[test]
+    fn parses_bracket_array_literals() -> Result<()> {
+        let ExpressionKind::Array(elements) = parse_expression("[1, 2, 3]")? else {
+            panic!("Expected array expression");
+        };
+        assert_eq!(elements.len(), 3);
+        assert!(matches!(elements[0].kind, ExpressionKind::Literal(Literal::Int(1))));
+        assert!(matches!(elements[1].kind, ExpressionKind::Literal(Literal::Int(2))));
+        assert!(matches!(elements[2].kind, ExpressionKind::Literal(Literal::Int(3))));
+        Ok(())
+    }
+
+    #[test]
+    fn named_array_requires_brackets() -> Result<()> {
+        let ExpressionKind::Array(elements) = parse_expression("array [1, 2]")? else {
+            panic!("Expected array expression");
+        };
+        assert_eq!(elements.len(), 2);
+        assert!(parse_expression("array (1, 2)").is_err());
+        assert!(parse_expression("array 1, 2").is_err());
+        Ok(())
     }
 }
