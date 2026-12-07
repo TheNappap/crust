@@ -2,7 +2,7 @@
 use itertools::Itertools;
 
 use crate::{lexer::{Delimeter, Span, Token, TokenKind}, parser::{
-        Expression, ExpressionKind, Parser, Type
+        Expression, ExpressionKind, Parser
     }, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
@@ -46,7 +46,7 @@ impl Index {
             return span.syntax("Expected exactly one index".into());
         }
         let index = params.remove(0);
-        Ok(ExpressionKind::Index(Box::new(collection), Box::new(index), Type::Inferred, 0))
+        Ok(ExpressionKind::Index(Box::new(collection), Box::new(index), 0))
     }
 }
 

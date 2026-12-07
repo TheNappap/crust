@@ -108,8 +108,7 @@ impl BlockDefinition for New {
                 .try_collect()?
         };
 
-        let data = Type::Named(names[0].to_owned());
-        Ok(ExpressionKind::New(data, exprs))
+        Ok(ExpressionKind::New(names[0].to_owned(), exprs))
     }
     
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -122,11 +121,11 @@ pub struct Field;
 
 impl Field {
     pub fn parse_field(&self, span: &Span, data: Expression, field: Expression) -> Result<ExpressionKind> {
-        let ExpressionKind::Symbol(field_symbol) = field.kind else {
+        let ExpressionKind::Symbol(field_name) = field.kind else {
             return Err(span.error(ErrorKind::Syntax, "Field expression expected symbol as field name".to_string()));
         };
-        assert_eq!(field_symbol.ty, Type::Inferred);
-        Ok(ExpressionKind::Field(Box::new(data), field_symbol.to_owned(), -1))
+        assert_eq!(field.ty, Type::Inferred);
+        Ok(ExpressionKind::Field(Box::new(data), field_name, -1))
     }
 }
 

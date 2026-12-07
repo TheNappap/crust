@@ -17,12 +17,17 @@ pub enum UnOpKind {
 pub struct Expression {
     pub kind: ExpressionKind,
     pub span: Span,
+    pub ty: Type,
     pub forward: bool,
 }
 
 impl Expression {
     pub fn new(kind: ExpressionKind, span: Span) -> Self {
-        Expression { kind, span, forward: false }
+        Self::new_typed(kind, span, Type::Inferred)
+    }
+
+    pub fn new_typed(kind: ExpressionKind, span: Span, ty: Type) -> Self {
+        Expression { kind, span, ty, forward: false }
     }
 
     pub fn forward(mut self) -> Self {
@@ -60,7 +65,6 @@ pub struct IterTransform {
     pub span: Span,
 }
 
-// TODO remove type from ExpressionKind and add it to Expression
 #[derive(Debug, PartialEq, Clone)]
 pub enum ExpressionKind {
     Fn(Fn),
@@ -69,26 +73,26 @@ pub enum ExpressionKind {
     Data(Type),
     Trait(Trait),
     Call(Signature, Vec<Expression>),
-    New(Type, Vec<Expression>),
-    Field(Box<Expression>, Symbol, i32),
+    New(String, Vec<Expression>),
+    Field(Box<Expression>, String, i32),
     Let(Symbol, Box<Expression>),
     Mut(Box<Expression>, Box<Expression>),
-    If(Box<Expression>, Vec<Expression>, Option<Vec<Expression>>, Type),
+    If(Box<Expression>, Vec<Expression>, Option<Vec<Expression>>),
     While(Box<Expression>, Vec<Expression>),
     Fold(Box<Expression>, Symbol, Option<(Box<Expression>, Symbol)>, Vec<Expression>),
     Iter(Box<Expression>, Vec<IterTransform>, u32),
     Range(i64, i64),
-    Group(Vec<Expression>, Type),
+    Group(Vec<Expression>),
     Literal(Literal),
     Void,
     AddrOf(Vec<Expression>),
-    Symbol(Symbol),
+    Symbol(String),
     Path(Path),
-    BinOp(BinOpKind, Box<Expression>, Box<Expression>, Type),
-    UnOp(UnOpKind, Box<Expression>, Type),
+    BinOp(BinOpKind, Box<Expression>, Box<Expression>),
+    UnOp(UnOpKind, Box<Expression>),
     Return(Box<Expression>),
     Array(Vec<Expression>),
-    Index(Box<Expression>, Box<Expression>, Type, u32),
+    Index(Box<Expression>, Box<Expression>, u32),
     Case(Pattern, Vec<Expression>),
-    Match(Box<Expression>, Type, OrderedMap<Pattern, Vec<Expression>>),
+    Match(Box<Expression>, OrderedMap<Pattern, Vec<Expression>>),
 }

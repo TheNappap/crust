@@ -3,7 +3,7 @@
 use itertools::Itertools;
 
 use crate::{lexer::{Span, Token}, parser::{
-        ExpressionKind, Parser, Expression
+        ExpressionKind, Parser, Expression, Symbol
     }, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
@@ -20,13 +20,13 @@ impl BlockDefinition for Let {
     fn parse(&self, _span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let name_expr = parser.parse_expression(header)?;
         let symbol = match name_expr.kind {
-            ExpressionKind::Symbol(symbol) => symbol,
+            ExpressionKind::Symbol(name) => Symbol { name, ty: name_expr.ty },
             _ => {
                 return name_expr.span.syntax("Expected an identifier as variable name".to_string());
             }
         };
         let value = parser.parse_expression(body)?;
-        Ok(ExpressionKind::Let(symbol.clone(), Box::new(value)))
+        Ok(ExpressionKind::Let(symbol, Box::new(value)))
     }
 
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -68,7 +68,7 @@ impl BlockDefinition for Mut {
 fn is_assignable(expr: &Expression) -> bool {
     match &expr.kind {
         ExpressionKind::Symbol(_) => true,
-        ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _, _) => is_assignable(parent),
+        ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _) => is_assignable(parent),
         _ => false,
     }
 }
@@ -93,22 +93,22 @@ mod tests {
 
     #[test]
     fn mut_array_element() -> Result<()> {
-        let ExpressionKind::Index(collection, index, _, _) = mut_target("mut .arr[1] = 12;")? else {
+        let ExpressionKind::Index(collection, index, _) = mut_target("mut .arr[1] = 12;")? else {
             panic!("Expected an index target");
         };
-        assert!(matches!(collection.kind, ExpressionKind::Symbol(ref symbol) if symbol.name == "arr"));
+        assert!(matches!(collection.kind, ExpressionKind::Symbol(ref name) if name == "arr"));
         assert!(matches!(index.kind, ExpressionKind::Literal(Literal::Int(1))));
         Ok(())
     }
 
     #[test]
     fn mut_nested_targets() -> Result<()> {
-        let ExpressionKind::Index(collection, _, _, _) = mut_target("mut .arr[2][1] = 12;")? else {
+        let ExpressionKind::Index(collection, _, _) = mut_target("mut .arr[2][1] = 12;")? else {
             panic!("Expected an index target");
         };
         assert!(matches!(collection.kind, ExpressionKind::Index(..)));
 
-        let ExpressionKind::Index(collection, _, _, _) = mut_target("mut .data.arr[1] = 4;")? else {
+        let ExpressionKind::Index(collection, _, _) = mut_target("mut .data.arr[1] = 4;")? else {
             panic!("Expected an index target");
         };
         assert!(matches!(collection.kind, ExpressionKind::Field(..)));

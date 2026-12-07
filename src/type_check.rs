@@ -117,7 +117,9 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::Void => Type::Void,
             ExpressionKind::Call(signature, params) => {
                 if let Some(Type::Inferred) = signature.self_ty() {
-                    assert!(params.len() > 0);
+                    if params.is_empty() {
+                        return span.type_("Expected a receiver for method call".into());
+                    }
                     let ty = self.check_expression(&mut params[0])?;
                     signature.set_self_type(&ty.name());
                 }
@@ -126,6 +128,9 @@ impl<'f> TypeCheck<'f> {
                 };
                 *signature = found.clone();
 
+                if params.len() != signature.params().len() {
+                    return span.type_(format!("Expected {} parameters, got {}", signature.params().len(), params.len()));
+                }
                 params.iter_mut()
                       .map(|expr| self.check_expression(expr))
                       .zip(signature.params())
@@ -149,21 +154,26 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::Fn(fun) => {
                 self.check_fun(fun)?;
                 self.hidden_fns.push(fun.clone());
-                Type::Inferred
+                Type::Void
             }
             ExpressionKind::Impl(name, fns, _) => {
                 self.data_types.check_type_name(name)?;
                 fns.iter_mut().try_for_each(|fun| self.check_fun(fun))?;
-                Type::Inferred
+                Type::Void
             }
             ExpressionKind::Data(_) => {
-                Type::Inferred
+                Type::Void
             }
-            ExpressionKind::New(ty, exprs) => {
-                *ty = self.data_types.check_type_name(&ty.name())?;
+            ExpressionKind::New(name, exprs) => {
+                let mut ty = self.data_types.check_type_name(name)?;
+                let variant_type = ty.clone();
 
-                match ty {
+                match &mut ty {
                     Type::Struct(_, fields) => {
+                        let field_count = fields.values().count();
+                        if field_count != exprs.len() {
+                            return span.type_(format!("Expected {} fields, got {}", field_count, exprs.len()));
+                        }
                         let offsets: Vec<i32> = fields.iter().zip(exprs.into_iter())
                             .map(|((_,(ty, offset)), expr)| -> Result<_> { 
                                 let expr_ty =  self.check_expression(expr)?;
@@ -186,22 +196,22 @@ impl<'f> TypeCheck<'f> {
                         let Some(_) = variants.get(&data.name()) else {
                             return expr.span.type_("Enum variant not found".into());
                         };
+                        exprs[0].ty = variant_type;
                     }
                     _ => return expr.span.type_("The type of data structure is not well defined".into())
                 }
                     
-                ty.to_owned()
+                ty
             }
-            ExpressionKind::Field(expr, field_symbol, field_offset) => {
+            ExpressionKind::Field(expr, field_name, field_offset) => {
                 let ty = self.check_expression(expr)?;
 
                 match ty {
                     Type::Struct(_, map) => {
-                        let Some((ty, offset)) = map.get(&field_symbol.name) else { 
-                            return expr.span.type_(format!("No field found with this name: {}", &field_symbol.name)); 
+                        let Some((ty, offset)) = map.get(field_name) else {
+                            return expr.span.type_(format!("No field found with this name: {}", field_name));
                         };
 
-                        field_symbol.ty = ty.to_owned();
                         *field_offset = *offset;
                         ty.to_owned()
                     },
@@ -219,11 +229,11 @@ impl<'f> TypeCheck<'f> {
             },
             ExpressionKind::Mut(target, value) => {
                 let mut root = &**target;
-                while let ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _, _) = &root.kind {
+                while let ExpressionKind::Field(parent, _, _) | ExpressionKind::Index(parent, _, _) = &root.kind {
                     root = parent;
                 }
-                if let ExpressionKind::Symbol(symbol) = &root.kind && !self.variables.contains_key(&symbol.name) {
-                    return root.span.type_(format!("No variable found with this name: {}", symbol.name));
+                if let ExpressionKind::Symbol(name) = &root.kind && !self.variables.contains_key(name) {
+                    return root.span.type_(format!("No variable found with this name: {}", name));
                 }
                 let target_ty = self.check_expression(target)?;
                 let value_ty = self.check_expression(value)?;
@@ -232,7 +242,7 @@ impl<'f> TypeCheck<'f> {
                 }
                 value_ty
             },
-            ExpressionKind::If(condition, if_body, else_body, ty) => {
+            ExpressionKind::If(condition, if_body, else_body) => {
                 let cond_ty = self.check_expression(condition)?;
                 if cond_ty != Type::Bool {
                     return expr.span.type_("Expected a boolean type as condition".into());
@@ -243,15 +253,8 @@ impl<'f> TypeCheck<'f> {
                     if if_type != else_type {
                         return expr.span.type_("Type of if block and else block should be the same".into());
                     }
-                    if *ty == Type::Inferred {
-                        *ty = else_type;
-                    }
-                    if if_type != *ty {
-                        return expr.span.type_("Types of blocks do not match with expression".into());
-                    }
                     if_type
                 } else {
-                    *ty = Type::Void;
                     Type::Void
                 }
             },
@@ -330,16 +333,7 @@ impl<'f> TypeCheck<'f> {
                 Type::Iter(Box::new(ty))
             },
             ExpressionKind::Range(start, end) => Type::Range((*end-*start) as u32),
-            ExpressionKind::Group(body, ty) => {
-                let group_type = self.check_group(body)?;
-                if *ty == Type::Inferred {
-                    *ty = group_type.clone();
-                }
-                if *ty != group_type {
-                    return expr.span.type_(format!("Mismatch types for for group forward, expected: {}", ty.name()));
-                }
-                group_type
-            },
+            ExpressionKind::Group(body) => self.check_group(body)?,
             ExpressionKind::Literal(Literal::Int(_)) => Type::Int,
             ExpressionKind::Literal(Literal::Float(_)) => Type::Float,
             ExpressionKind::Literal(Literal::Bool(_)) => Type::Bool,
@@ -350,7 +344,7 @@ impl<'f> TypeCheck<'f> {
                 }
                 Type::Int
             },
-            ExpressionKind::BinOp(kind, param1, param2, op_ty) => {
+            ExpressionKind::BinOp(kind, param1, param2) => {
                 let ty = self.check_expression(param1)?;
                 if ty != self.check_expression(param2)? {
                     return expr.span.type_(format!("Mismatch types for operands, expected: {}", ty.name()));
@@ -367,41 +361,17 @@ impl<'f> TypeCheck<'f> {
                     return span.type_(format!("Values of type {} can't be {}", ty.name(), comparison));
                 }
 
-                if *op_ty != Type::Inferred && *op_ty != out_ty {
-                    return span.type_(format!("Mismatch types for binary operation, expected: {}", op_ty.name()));
-                }
-                *op_ty = ty;
                 out_ty
             },
-            ExpressionKind::UnOp(_, param, op_ty) => {
-                let ty = self.check_expression(param)?;
-                if *op_ty != Type::Inferred && *op_ty != ty {
-                    return span.type_(format!("Mismatch types for unary operation, expected: {}", op_ty.name()));
-                }
-                *op_ty = ty.clone();
-                ty
-            },
-            ExpressionKind::Symbol(symbol) => {
-                let var_type = self.variables.get(&symbol.name);
-                match &symbol.ty {
-                    Type::Inferred => match var_type {
-                        Some(t) => {
-                            symbol.ty = t.clone();
-                            symbol.ty.clone()
-                        }
-                        None => return span.type_(format!("Can't infer type for {}", symbol.name)),
-                    }
-                    ty => match var_type {
-                        Some(t) => if ty != t {
-                            return span.type_(format!("Type mismatch for {}", symbol.name))
-                        } else {
-                            ty.clone()
-                        },
-                        None => { 
-                            self.variables.insert(symbol.name.clone(), symbol.ty.clone());
-                            ty.clone()
-                        },
-                    }
+            ExpressionKind::UnOp(_, param) => self.check_expression(param)?,
+            ExpressionKind::Symbol(name) => {
+                match self.variables.get(name) {
+                    Some(ty) => ty.clone(),
+                    None if expr.ty != Type::Inferred => {
+                        self.variables.insert(name.clone(), expr.ty.clone());
+                        expr.ty.clone()
+                    },
+                    None => return span.type_(format!("Can't infer type for {}", name)),
                 }
             },
             ExpressionKind::Array(list) => {
@@ -417,7 +387,7 @@ impl<'f> TypeCheck<'f> {
                 }
                 Type::Array(Box::new(ty), list.len())
             },
-            ExpressionKind::Index(collection, index, var_ty, coll_length) => {
+            ExpressionKind::Index(collection, index, coll_length) => {
                 if self.check_expression(index)? != Type::Int {
                     return expr.span.type_("Expected int as index".into());
                 }
@@ -426,18 +396,17 @@ impl<'f> TypeCheck<'f> {
                         if let ExpressionKind::Literal(Literal::Int(i)) = index.kind && (i < 0 || i as usize >= length) {
                             return index.span.type_(format!("Index {} is out of bounds for an array of length {}", i, length));
                         }
-                        *var_ty = (*ty).clone();
                         *coll_length = length as u32;
                         *ty
                     },
                     _ => return expr.span.type_("Expected array to index into".into()),
                 }
             },
-            ExpressionKind::Match(expr, ty, cases) => {
-                *ty = self.check_expression(expr)?;
+            ExpressionKind::Match(expr, cases) => {
+                let match_type = self.check_expression(expr)?;
                 let ty = cases.iter_mut()
                     .map(|(pattern, exprs)|{
-                        if !pattern.matches_on(&ty) {
+                        if !pattern.matches_on(&match_type) {
                             return expr.span.type_("Unexpected pattern".into());
                         }
                         let ty = self.check_group(exprs)?;
@@ -462,6 +431,10 @@ impl<'f> TypeCheck<'f> {
             ExpressionKind::Trait(_) => unreachable!(),
         };
         self.data_types.check_named_type(&mut ty)?;
+        if expr.ty != Type::Inferred && expr.ty != ty {
+            return span.type_(format!("Mismatch type for expression, expected: {}, got: {}", expr.ty.name(), ty.name()));
+        }
+        expr.ty = ty.clone();
         Ok(ty)
     }
 }
@@ -477,7 +450,7 @@ fn is_comparable(ty: &Type, ordering: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::type_check;
-    use crate::{parser::parse, utils::Result};
+    use crate::{parser::{parse, ExpressionKind, Type}, utils::Result};
 
     fn check(body: &str) -> Result<()> {
         let source = format!("struct Data {{\n    arr: [int; 2],\n}}\nfn main() {{\n{}\n}}\n", body);
@@ -541,5 +514,80 @@ mod tests {
         assert!(check("let arr = [1, 2];\nmut .arr[2] = 3;").is_err());
         assert!(check("let arr = [1, 2];\nlet x = .arr[2];").is_err());
         assert!(check("let arr = [1, 2];\nlet x = .arr[1];").is_ok());
+    }
+
+    #[test]
+    fn expression_types_include_results_and_operand_types() -> Result<()> {
+        let source = r#"
+            fn main() {
+                let arr = [1, 2];
+                let item = .arr[0];
+                let comparison = 1 < 2;
+                let group = { 3 < 4 };
+                let branch = if comparison { 1 } else { 2 };
+            }
+        "#;
+        let mut tree = parse(source)?;
+        type_check(&mut tree)?;
+        let body: Vec<_> = tree.fns_impls().next().unwrap().body().collect();
+
+        let ExpressionKind::Let(_, array) = &body[0].kind else { panic!("Expected array binding") };
+        assert_eq!(array.ty, Type::Array(Box::new(Type::Int), 2));
+        let ExpressionKind::Array(elements) = &array.kind else { panic!("Expected array") };
+        assert!(elements.iter().all(|element| element.ty == Type::Int));
+
+        let ExpressionKind::Let(_, index) = &body[1].kind else { panic!("Expected index binding") };
+        assert_eq!(index.ty, Type::Int);
+        let ExpressionKind::Index(collection, offset, _) = &index.kind else { panic!("Expected index") };
+        assert_eq!(collection.ty, array.ty);
+        assert_eq!(offset.ty, Type::Int);
+
+        let ExpressionKind::Let(_, comparison) = &body[2].kind else { panic!("Expected comparison binding") };
+        assert_eq!(comparison.ty, Type::Bool);
+        let ExpressionKind::BinOp(_, left, right) = &comparison.kind else { panic!("Expected comparison") };
+        assert_eq!(left.ty, Type::Int);
+        assert_eq!(right.ty, Type::Int);
+
+        let ExpressionKind::Let(_, group) = &body[3].kind else { panic!("Expected group binding") };
+        assert_eq!(group.ty, Type::Bool);
+        let ExpressionKind::Let(_, branch) = &body[4].kind else { panic!("Expected branch binding, got {:?}", body[4]) };
+        assert_eq!(branch.ty, Type::Int);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_unchecked_extra_operands() {
+        let mut tree = parse("fn f(a: int) { return; }\nfn main() { .f(1, 2); }").unwrap();
+        assert!(type_check(&mut tree).is_err());
+        assert!(check("let d = .Data{arr: [1, 2], extra: 3};").is_err());
+        let mut tree = parse("struct Pair { a: int, b: int, }\nfn main() { let p = .Pair{a: 1}; }").unwrap();
+        assert!(type_check(&mut tree).is_err());
+    }
+
+    #[test]
+    fn match_result_type_is_distinct_from_scrutinee() -> Result<()> {
+        let source = r#"
+            enum Option { None, Some, }
+            fn main() {
+                let option = .Option::Some;
+                let result = match option {
+                    case Option::Some { 1 }
+                    case Option::None { 2 }
+                };
+            }
+        "#;
+        let mut tree = parse(source)?;
+        type_check(&mut tree)?;
+        let body: Vec<_> = tree.fns_impls().next().unwrap().body().collect();
+        let ExpressionKind::Let(_, option) = &body[0].kind else { panic!("Expected enum binding") };
+        assert!(matches!(option.ty, Type::Enum(..)));
+        let ExpressionKind::New(_, variant) = &option.kind else { panic!("Expected enum construction") };
+        assert_eq!(variant[0].ty, option.ty);
+        let ExpressionKind::Let(_, result) = &body[1].kind else { panic!("Expected match binding") };
+        assert_eq!(result.ty, Type::Int);
+        let ExpressionKind::Match(scrutinee, cases) = &result.kind else { panic!("Expected match") };
+        assert!(matches!(scrutinee.ty, Type::Enum(..)));
+        assert!(cases.values().all(|body| body.last().unwrap().ty == Type::Int));
+        Ok(())
     }
 }

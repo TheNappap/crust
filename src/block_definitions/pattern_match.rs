@@ -1,6 +1,6 @@
 use itertools::Itertools;
 
-use crate::{lexer::{Span, Token, TokenKind}, parser::{Expression, ExpressionKind, Parser, Pattern, Type}, utils::{Result, ThrowablePosition}};
+use crate::{lexer::{Span, Token, TokenKind}, parser::{Expression, ExpressionKind, Parser, Pattern}, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
 
@@ -26,7 +26,7 @@ impl BlockDefinition for Match {
             }))
             .try_collect()?;
 
-        Ok(ExpressionKind::Match(Box::new(match_value), Type::Inferred, cases))
+        Ok(ExpressionKind::Match(Box::new(match_value), cases))
     }
     
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {

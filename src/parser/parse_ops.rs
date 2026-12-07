@@ -316,10 +316,10 @@ mod tests {
         use crate::parser::{BinOpKind, ExpressionKind, UnOpKind};
         let block = BlockStream::from("-1 + 2;").next().expect("Should form a block")?;
         let expr = Parser::new().parse_block_expression(block)?;
-        let ExpressionKind::BinOp(BinOpKind::Add, left, right, _) = expr.kind else {
+        let ExpressionKind::BinOp(BinOpKind::Add, left, right) = expr.kind else {
             panic!("Expected an addition, got {:?}", expr.kind);
         };
-        assert!(matches!(left.kind, ExpressionKind::UnOp(UnOpKind::Neg, _, _)));
+        assert!(matches!(left.kind, ExpressionKind::UnOp(UnOpKind::Neg, _)));
         assert!(matches!(right.kind, ExpressionKind::Literal(Literal::Int(2))));
         Ok(())
     }
@@ -342,10 +342,10 @@ mod tests {
         use crate::parser::{BinOpKind, ExpressionKind};
         let block = BlockStream::from("(1 + 2) * 3").collect_operators(true).next().expect("Should form a block")?;
         let expr = Parser::new().parse_block_expression(block)?;
-        let ExpressionKind::BinOp(BinOpKind::Mul, left, right, _) = expr.kind else {
+        let ExpressionKind::BinOp(BinOpKind::Mul, left, right) = expr.kind else {
             panic!("Expected a multiplication, got {:?}", expr.kind);
         };
-        assert!(matches!(left.kind, ExpressionKind::BinOp(BinOpKind::Add, _, _, _)));
+        assert!(matches!(left.kind, ExpressionKind::BinOp(BinOpKind::Add, _, _)));
         assert!(matches!(right.kind, ExpressionKind::Literal(Literal::Int(3))));
         Ok(())
     }

@@ -3,7 +3,7 @@
 
 use itertools::Itertools;
 
-use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser, Type}, utils::{Result, ThrowablePosition}};
+use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser}, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
 
@@ -22,7 +22,7 @@ impl BlockDefinition for If {
     fn parse(&self, _span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         let condition = parser.parse_expression(header)?;
         let body = parser.iter_statement(body).try_collect()?;
-        Ok(ExpressionKind::If(Box::new(condition), body, None, Type::Inferred))
+        Ok(ExpressionKind::If(Box::new(condition), body, None))
     }
 
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {
@@ -47,7 +47,7 @@ impl BlockDefinition for Else {
         let else_body = parser.iter_statement(body).try_collect()?;
 
         let if_else_expr = match input.kind {
-            ExpressionKind::If(condition, if_body, None, ty) => ExpressionKind::If(condition.clone(), if_body.clone(), Some(else_body), ty),
+            ExpressionKind::If(condition, if_body, None) => ExpressionKind::If(condition, if_body, Some(else_body)),
             _ => return span.syntax("Expected if expression before else".into())
         };
         Ok(if_else_expr)

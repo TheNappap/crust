@@ -16,7 +16,7 @@ impl Call {
     pub fn parse_call(&self, span: &Span, path: Expression, params: Vec<Expression>, input: Option<Expression>) -> Result<ExpressionKind> {
         let path = match path.kind {
             ExpressionKind::Path(path) => path,
-            ExpressionKind::Symbol(symbol) => symbol.name.into(),
+            ExpressionKind::Symbol(name) => name.into(),
             _ => return span.syntax("Expected path expression".into()),
         };
 

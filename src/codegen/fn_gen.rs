@@ -153,8 +153,8 @@ impl<'codegen> FunctionCodegen<'codegen> {
             ExpressionKind::Mut(target, expr) => {
                 try_option!(self.create_mutation(target, expr))
             }
-            ExpressionKind::If(condition, if_body, else_body, ty) => {
-                try_option!(self.create_if(condition, if_body, else_body, &GenType::from_type(ty, self.ctx.module)?))
+            ExpressionKind::If(condition, if_body, else_body) => {
+                try_option!(self.create_if(condition, if_body, else_body, &GenType::from_type(&expression.ty, self.ctx.module)?))
             }
             ExpressionKind::While(condition, while_body) => {
                 try_option!(self.create_while(condition, while_body))
@@ -165,11 +165,11 @@ impl<'codegen> FunctionCodegen<'codegen> {
             ExpressionKind::Iter(iter, _, _) => {
                 try_option!(self.create_expression(iter))
             }
-            ExpressionKind::Index(collection, index, ty, coll_length) => {
-                self.create_index(collection, index, &GenType::from_type(ty, self.ctx.module)?, *coll_length)?
+            ExpressionKind::Index(collection, index, coll_length) => {
+                self.create_index(collection, index, &GenType::from_type(&expression.ty, self.ctx.module)?, *coll_length)?
             }
-            ExpressionKind::Group(body, ty) => {
-                try_option!(self.create_group(body, &GenType::from_type(ty, self.ctx.module)?))
+            ExpressionKind::Group(body) => {
+                try_option!(self.create_group(body, &GenType::from_type(&expression.ty, self.ctx.module)?))
             }
             ExpressionKind::Literal(literal) => {
                 vec![self.create_literal(literal)?]
@@ -178,21 +178,23 @@ impl<'codegen> FunctionCodegen<'codegen> {
                 let values = try_option!(self.create_expression_list(expressions));
                 self.create_pointer_to_stack_slot(&values)?
             }
-            ExpressionKind::Symbol(symbol) => {
-                self.create_symbol_expr(symbol, 0)?
+            ExpressionKind::Symbol(name) => {
+                let symbol = Symbol { name: name.clone(), ty: expression.ty.clone() };
+                self.create_symbol_expr(&symbol, 0)?
             }
-            ExpressionKind::Field(expr, field_symbol, offset) => {
-                let parent_symbol = if let ExpressionKind::Symbol(symbol) = &expr.kind {
-                    Symbol{name: symbol.name.clone(), ty: field_symbol.ty.clone()}
+            ExpressionKind::Field(expr, _, offset) => {
+                let parent_symbol = if let ExpressionKind::Symbol(name) = &expr.kind {
+                    Symbol{name: name.clone(), ty: expression.ty.clone()}
                 } else {
                     let name = "__field_temp_".to_string() + &self.ctx.var_counter.next().to_string();
-                    let symbol = Symbol{name, ty: field_symbol.ty.clone()};
+                    let symbol = Symbol{name, ty: expression.ty.clone()};
                     self.create_local_variable(&symbol, expr)?;
                     symbol
                 };
                 self.create_symbol_expr(&parent_symbol, *offset)?
             }
-            ExpressionKind::BinOp(kind, param1, param2, ty) => {
+            ExpressionKind::BinOp(kind, param1, param2) => {
+                let ty = &param1.ty;
                 match kind {
                     BinOpKind::Add => self.create_addition(param1, param2, ty)?,
                     BinOpKind::Sub => self.create_subtraction(param1, param2, ty)?,
@@ -206,9 +208,9 @@ impl<'codegen> FunctionCodegen<'codegen> {
                     BinOpKind::GreatEq => self.create_compare(CompKind::GreatEquals, param1, param2, ty)?,
                 }
             }
-            ExpressionKind::UnOp(kind, param, ty) => {
+            ExpressionKind::UnOp(kind, param) => {
                 match kind {
-                    UnOpKind::Neg => self.create_negation(param, ty)?,
+                    UnOpKind::Neg => self.create_negation(param, &param.ty)?,
                 }
             }
             ExpressionKind::Array(exprs) => {
@@ -219,8 +221,8 @@ impl<'codegen> FunctionCodegen<'codegen> {
                 let end_value = self.builder.ins().iconst(I64, *end);
                 vec![start_value, end_value]
             }
-            ExpressionKind::New(ty, exprs) => {
-                match ty {
+            ExpressionKind::New(_, exprs) => {
+                match &expression.ty {
                     Type::Struct(_, _) => self.create_record(exprs)?,
                     Type::Enum(_, variants) => {
                         let ExpressionKind::Data(data) = &exprs[0].kind else {
@@ -234,8 +236,8 @@ impl<'codegen> FunctionCodegen<'codegen> {
                     _ => unreachable!(),
                 }
             }
-            ExpressionKind::Match(expr, ty, cases) => {
-                try_option!(self.create_match(expr, ty, cases))
+            ExpressionKind::Match(expr, cases) => {
+                try_option!(self.create_match(expr, &expr.ty, cases))
             },
             ExpressionKind::Fn(_) => vec![], // missing support for fn pointers or closures
             ExpressionKind::Path(_) => unreachable!(), //ignore, handled before function codegen
@@ -347,16 +349,16 @@ impl<'codegen> FunctionCodegen<'codegen> {
 
     fn create_assignable_location(&mut self, target: &Expression) -> Result<(StackSlot, i32, Option<Value>)> {
         match &target.kind {
-            ExpressionKind::Symbol(symbol) => Ok((*self.ctx.variables.get(&symbol.name).unwrap(), 0, None)),
+            ExpressionKind::Symbol(name) => Ok((*self.ctx.variables.get(name).unwrap(), 0, None)),
             ExpressionKind::Field(parent, _, field_offset) => {
                 let (ss, offset, dynamic_offset) = self.create_assignable_location(parent)?;
                 Ok((ss, offset + field_offset, dynamic_offset))
             }
-            ExpressionKind::Index(collection, index, ty, length) => {
+            ExpressionKind::Index(collection, index, length) => {
                 let (ss, offset, dynamic_offset) = self.create_assignable_location(collection)?;
                 let index = self.create_expression_value(index)?[0];
                 self.create_bounds_check(index, *length);
-                let index_offset = self.builder.ins().imul_imm(index, ty.size() as i64);
+                let index_offset = self.builder.ins().imul_imm(index, target.ty.size() as i64);
                 let dynamic_offset = match dynamic_offset {
                     Some(dynamic_offset) => self.builder.ins().iadd(dynamic_offset, index_offset),
                     None => index_offset,
@@ -504,7 +506,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
         self.create_bounds_check(index, coll_length);
 
         let ss = match &collection.kind {
-            ExpressionKind::Symbol(symbol) => *self.ctx.variables.get(&symbol.name).unwrap(),
+            ExpressionKind::Symbol(name) => *self.ctx.variables.get(name).unwrap(),
             _ => {
                 let values = self.create_expression_value(collection)?;
                 self.create_stack_slot(&values, ty.size()*coll_length)
@@ -541,7 +543,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
         let var_type = &GenType::from_type(&var_symbol.ty, self.ctx.module)?;
 
         let ss = match &coll.kind {
-            ExpressionKind::Symbol(symbol) => *self.ctx.variables.get(&symbol.name).unwrap(),
+            ExpressionKind::Symbol(name) => *self.ctx.variables.get(name).unwrap(),
             ExpressionKind::Array(_) | ExpressionKind::Range(_, _) => {
                 let values = self.create_expression_value(coll)?;
                 self.create_stack_slot(&values, var_type.size()**len)
@@ -622,7 +624,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
         let mut never = false;
         for statement in for_body {
             let value = if let Some((_, acc_symbol)) = accumulator && statement.forward {
-                let target = Expression::new(ExpressionKind::Symbol(acc_symbol.clone()), statement.span.clone());
+                let target = Expression::new_typed(ExpressionKind::Symbol(acc_symbol.name.clone()), statement.span.clone(), acc_symbol.ty.clone());
                 self.create_mutation(&target, &statement)?
             } else {
                 self.create_expression(statement)?

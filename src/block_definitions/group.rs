@@ -2,7 +2,7 @@
 
 use itertools::Itertools;
 
-use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser, Type}, utils::{Result, ThrowablePosition}};
+use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser}, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
 
@@ -18,7 +18,7 @@ impl BlockDefinition for Group {
     fn parse(&self, _span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parser) -> Result<ExpressionKind> {
         assert!(header.is_empty());
         let exprs = parser.iter_statement(body).try_collect()?;
-        Ok(ExpressionKind::Group(exprs, Type::Inferred))
+        Ok(ExpressionKind::Group(exprs))
     }
     
     fn parse_chained(&self, span: &Span, _: Vec<Token>, _: Vec<Token>, _: Expression, _: &Parser) -> Result<ExpressionKind> {

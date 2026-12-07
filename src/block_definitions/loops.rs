@@ -3,7 +3,7 @@
 
 use itertools::Itertools;
 
-use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser}, utils::{Result, ThrowablePosition}};
+use crate::{lexer::{Span, Token}, parser::{Expression, ExpressionKind, Parser, Symbol}, utils::{Result, ThrowablePosition}};
 
 use super::BlockDefinition;
 
@@ -44,8 +44,9 @@ impl BlockDefinition for For {
     }
     
     fn parse_chained(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, input: Expression, parser: &Parser) -> Result<ExpressionKind> {
-        let symbol = match parser.parse_expression(header)?.kind.clone() {
-            ExpressionKind::Symbol(s) => s,
+        let variable = parser.parse_expression(header)?;
+        let symbol = match variable.kind {
+            ExpressionKind::Symbol(name) => Symbol { name, ty: variable.ty },
             _ => return span.syntax("Expected symbol for loop variable".into())
         };
         let body = parser.iter_statement(body).try_collect()?;
@@ -68,12 +69,14 @@ impl BlockDefinition for Fold {
     fn parse_chained(&self, span: &Span, header: Vec<Token>, body: Vec<Token>, input: Expression, parser: &Parser) -> Result<ExpressionKind> {
         let mut header: Vec<_> = parser.iter_expression(header).try_collect()?;
         let init_expression = header.remove(0);
-        let acc_symbol = match header.remove(0).kind {
-            ExpressionKind::Symbol(s) => s.clone(),
+        let acc = header.remove(0);
+        let acc_symbol = match acc.kind {
+            ExpressionKind::Symbol(name) => Symbol { name, ty: acc.ty },
             _ => return span.syntax("Expected symbol for accumulator variable".into())
         };
-        let symbol = match header.remove(0).kind {
-            ExpressionKind::Symbol(s) => s.clone(),
+        let variable = header.remove(0);
+        let symbol = match variable.kind {
+            ExpressionKind::Symbol(name) => Symbol { name, ty: variable.ty },
             _ => return span.syntax("Expected symbol for loop variable".into())
         };
         let body = parser.iter_statement(body).try_collect()?;

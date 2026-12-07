@@ -12,7 +12,7 @@ impl Dot {
                 let mut path = right;
                 let mut path_inner = match path.kind {
                     ExpressionKind::Path(path) => path,
-                    ExpressionKind::Symbol(symbol) => symbol.name.into(),
+                    ExpressionKind::Symbol(name) => name.into(),
                     _ => return span.syntax("Expected path expression".into()),
                 };
                 path_inner.add(PathElement::Inferred);
@@ -60,10 +60,10 @@ impl Dot {
     }
 
     fn parse_struct(&self, span: &Span, name: Expression, left: Option<Expression>, fields: Vec<Expression>, trailing_groups: Vec<TrailingGroup>) -> Result<ExpressionKind> {
-        let (None, true, ExpressionKind::Symbol(symbol)) = (left, trailing_groups.is_empty(), name.kind) else {
+        let (None, true, ExpressionKind::Symbol(name)) = (left, trailing_groups.is_empty(), name.kind) else {
             return span.syntax("A struct is constructed as `.Name{field: value, …}`".into());
         };
-        Ok(ExpressionKind::New(Type::Named(symbol.name), fields))
+        Ok(ExpressionKind::New(name, fields))
     }
 
     fn parse_enum_variant(&self, span: &Span, path: &Path) -> Result<ExpressionKind> {
@@ -71,7 +71,7 @@ impl Dot {
             return span.syntax("An enum variant is written as `.Enum::Variant`".into());
         };
         let variant = Expression::new(ExpressionKind::Data(Type::Named(variant.clone())), span.clone());
-        Ok(ExpressionKind::New(Type::Named(enum_name.clone()), vec![variant]))
+        Ok(ExpressionKind::New(enum_name.clone(), vec![variant]))
     }
 }
 
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn construct_struct() -> Result<()> {
-        let ExpressionKind::New(Type::Named(name), fields) = parse(".Data{a: 1, b: 2}")? else {
+        let ExpressionKind::New(name, fields) = parse(".Data{a: 1, b: 2}")? else {
             panic!("Expected a struct construction");
         };
         assert_eq!(name, "Data");
@@ -122,13 +122,13 @@ mod tests {
             panic!("Expected a field access");
         };
         assert!(matches!(data.kind, ExpressionKind::New(..)));
-        assert_eq!(field.name, "a");
+        assert_eq!(field, "a");
         Ok(())
     }
 
     #[test]
     fn construct_enum_variant() -> Result<()> {
-        let ExpressionKind::New(Type::Named(name), variant) = parse(".Option::Some")? else {
+        let ExpressionKind::New(name, variant) = parse(".Option::Some")? else {
             panic!("Expected an enum construction");
         };
         assert_eq!(name, "Option");

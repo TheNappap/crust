@@ -63,8 +63,8 @@ fn parse_print(span: &Span, header: Vec<Token>, body: Vec<Token>, parser: &Parse
     let string_expr = if let Some(add_str) = add {
         let span = string_expr.span.to_owned();
         let add_token = Expression::new(ExpressionKind::Literal(Literal::String(add_str)), span.clone());
-        let token = ExpressionKind::BinOp(BinOpKind::Add, Box::new(string_expr.clone()), Box::new(add_token), Type::String);
-        Expression::new(token, span)
+        let token = ExpressionKind::BinOp(BinOpKind::Add, Box::new(string_expr.clone()), Box::new(add_token));
+        Expression::new_typed(token, span, Type::String)
     } else { string_expr.clone() };
 
     let args_expr = if !params.is_empty() {

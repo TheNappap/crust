@@ -26,8 +26,9 @@ impl BlockDefinition for Map {
             return span.syntax("Expected iter as block input".into())
         };
 
-        let symbol = match parser.parse_expression(header)?.kind.clone() {
-            ExpressionKind::Symbol(symbol) => symbol,
+        let variable = parser.parse_expression(header)?;
+        let name = match variable.kind {
+            ExpressionKind::Symbol(name) => name,
             _ => return span.syntax("Expected symbol for map variable".into())
         };
         let body = parser.iter_statement(body)
@@ -36,11 +37,11 @@ impl BlockDefinition for Map {
         let id = TRANSFORM_FN_ID.load(Ordering::Relaxed);
         TRANSFORM_FN_ID.store(id+1, Ordering::Relaxed);
         let path = format!("__map_function{}", id).into();
-        let signature = Signature::new(None, path, vec![symbol.ty], Type::Inferred);
+        let signature = Signature::new(None, path, vec![variable.ty], Type::Inferred);
 
         let transform = IterTransform {
             kind: TransformKind::Map,
-            fun: Fn::new(signature, vec![symbol.name], body),
+            fun: Fn::new(signature, vec![name], body),
             span: span.clone()
         };
         iter_transforms.push(transform);
@@ -67,8 +68,9 @@ impl BlockDefinition for Filter {
             return span.syntax("Expected iter as block input".into())
         };
 
-        let symbol = match parser.parse_expression(header)?.kind.clone() {
-            ExpressionKind::Symbol(symbol) => symbol,
+        let variable = parser.parse_expression(header)?;
+        let name = match variable.kind {
+            ExpressionKind::Symbol(name) => name,
             _ => return span.syntax("Expected symbol for filter variable".into())
         };
         let body = parser.iter_statement(body)
@@ -77,11 +79,11 @@ impl BlockDefinition for Filter {
         let id = TRANSFORM_FN_ID.load(Ordering::Relaxed);
         TRANSFORM_FN_ID.store(id+1, Ordering::Relaxed);
         let path = format!("__filter_function{}", id).into();
-        let signature = Signature::new(None, path, vec![symbol.ty], Type::Bool);
+        let signature = Signature::new(None, path, vec![variable.ty], Type::Bool);
 
         let transform = IterTransform{
             kind: TransformKind::Filter,
-            fun: Fn::new(signature, vec![symbol.name], body),
+            fun: Fn::new(signature, vec![name], body),
             span: span.clone()
         };
         iter_transforms.push(transform);

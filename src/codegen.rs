@@ -41,3 +41,38 @@ impl From<&str> for Error {
         Error::new(ErrorKind::Codegen, err.to_string(), Position::zero())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{parser, type_check, utils::Result};
+    use super::code_generator::Codegen;
+
+    #[test]
+    fn compile_expression_types() -> Result<()> {
+        let source = r#"
+            struct Data { arr: [int; 2], }
+            enum Option { None, Some, }
+            fn main() {
+                let arr = [[1, 2], [3, 4]];
+                let i = 0;
+                mut .arr[i][1] = 5;
+                let item = .arr[i][1];
+                let cmp = 2 < 3;
+                let eq = [1, 2] == [1, 3];
+                let group = { 1 + 2 };
+                let branch = if cmp { 1 } else { 2 };
+                let data = .Data{arr: [1, 2]};
+                let field = .data.arr[0];
+                let option = .Option::Some;
+                match option {
+                    case Option::Some { let x = 1; }
+                    case Option::None { let x = 2; }
+                }
+            }
+        "#;
+        let mut tree = parser::parse(source)?;
+        type_check::type_check(&mut tree)?;
+        Codegen::new()?.compile(tree)?;
+        Ok(())
+    }
+}

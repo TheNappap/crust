@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, rc::Rc};
 use itertools::Itertools;
 
 use crate::{
-    lexer::{Delimeter, Span, Token, TokenKind}, parser::{BinOpKind, BlockTag, Expression, ExpressionKind, OperatorKind, Parser, Type, UnOpKind}, utils::{ErrorKind, Result, ThrowablePosition}
+    lexer::{Delimeter, Span, Token, TokenKind}, parser::{BinOpKind, BlockTag, Expression, ExpressionKind, OperatorKind, Parser, UnOpKind}, utils::{ErrorKind, Result, ThrowablePosition}
 };
 
 mod dot;
@@ -64,14 +64,14 @@ pub trait OperatorBlockDefintion : BlockDefinition {
         let Some(op_kind) = self.unary_operator() else {
             return span.syntax("Operator cannot be used as unary operator".into());
         };
-        Ok( ExpressionKind::UnOp(op_kind, Box::new(operand), Type::Inferred) )
+        Ok( ExpressionKind::UnOp(op_kind, Box::new(operand)) )
     }
     fn parse_binary_operator(&self, span: &Span, left: Expression, right: Expression, trailing_groups: Vec<TrailingGroup>) -> Result<ExpressionKind> {
         assert!(trailing_groups.is_empty() || self.allow_trailing_groups());
         let Some(op_kind) = self.binary_operator() else {
             return span.syntax("Operator cannot be used as binary operator".into());
         };
-        Ok( ExpressionKind::BinOp(op_kind, Box::new(left), Box::new(right), Type::Inferred) )
+        Ok( ExpressionKind::BinOp(op_kind, Box::new(left), Box::new(right)) )
     }
 
     fn allow_trailing_groups(&self) -> bool {

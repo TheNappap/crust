@@ -175,7 +175,7 @@ impl Parser {
                             .parse_expression(block.span, vec![], vec![], self)
                 }
                 Token { kind: TokenKind::Underscore, .. } => Ok(Expression::new(ExpressionKind::Path(Path::inferred()), block.span)),
-                Token { kind: TokenKind::Ident { name, .. }, .. } => Ok(Expression::new(ExpressionKind::Symbol(Symbol{name, ty:Type::Inferred}), block.span)),
+                Token { kind: TokenKind::Ident { name, .. }, .. } => Ok(Expression::new(ExpressionKind::Symbol(name), block.span)),
                 Token { kind: TokenKind::Literal(literal), .. } => Ok(Expression::new(ExpressionKind::Literal(literal), block.span)),
                 Token { kind: TokenKind::Group(Delimeter::Parens, tokens), .. } => self.parse_expression(tokens),
                 token @ Token { kind: TokenKind::Group(Delimeter::Brackets, _), .. } => {
