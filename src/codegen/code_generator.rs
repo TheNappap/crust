@@ -38,21 +38,20 @@ impl Codegen {
 
     pub fn compile(mut self, syntax_tree: SyntaxTree) -> Result<ObjectProduct> {
         for fun in syntax_tree.hidden_fns_impls() {
-            self.compile_fn(fun, Linkage::Local, "")?; // TODO: add path for hidden fns
+            self.compile_fn(fun, Linkage::Local)?;
         }
         for fun in syntax_tree.fns_impls() {
-            self.compile_fn(fun, Linkage::Export, "")?;
+            self.compile_fn(fun, Linkage::Export)?;
         }
         Ok(self.module.finish())
     }
 
-    pub fn compile_fn(&mut self, fun: &Fn, linkage: Linkage, path: &str) -> Result<()> {
+    pub fn compile_fn(&mut self, fun: &Fn, linkage: Linkage) -> Result<()> {
         //println!("Compiling: {}", fun.signature().path());
         let func = super::fn_gen::create_fn(
             &mut self.fun_ctx,
             &mut self.data_ctx,
             &mut self.module,
-            path,
             fun,
         )?;
 

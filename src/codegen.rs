@@ -75,4 +75,55 @@ mod tests {
         Codegen::new()?.compile(tree)?;
         Ok(())
     }
+
+    #[test]
+    fn compile_qualified_nested_functions() -> Result<()> {
+        let source = r#"
+            fn helper() -> int { 100 }
+            fn first() -> int {
+                fn helper() -> int { 10 }
+                .helper()
+            }
+            fn second() -> int {
+                fn helper() -> int { 20 }
+                .helper()
+            }
+            fn outer() -> int {
+                fn caller() -> int { .other() }
+                fn other() -> int { 30 }
+                .caller()
+            }
+            fn recursive() -> int {
+                fn count(n: int) -> int {
+                    if n == 0 { 0 } else { .count(n - 1) + 1 }
+                }
+                .count(3)
+            }
+            fn use_map() {
+                fn helper() -> int { 5 }
+                iter [1, 2] => map n: .helper() + n
+                    for i { let value = 1; }
+            }
+            fn main() {
+                let a = .first();
+                let b = .second();
+                let c = .outer();
+                let d = .helper();
+                let e = {
+                    fn helper() -> int { 40 }
+                    .helper()
+                };
+                let g = {
+                    fn helper() -> int { 50 }
+                    .helper()
+                };
+                let f = .recursive();
+                .use_map();
+            }
+        "#;
+        let mut tree = parser::parse(source)?;
+        type_check::type_check(&mut tree)?;
+        Codegen::new()?.compile(tree)?;
+        Ok(())
+    }
 }

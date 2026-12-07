@@ -34,7 +34,7 @@ impl Signature {
         &self.path
     }
 
-    pub fn _path_mut(&mut self) -> &mut Path {
+    pub fn path_mut(&mut self) -> &mut Path {
         &mut self.path
     }
 
@@ -103,8 +103,8 @@ impl Fn {
         self.body.iter()
     }
 
-    pub fn body_mut(&mut self) -> IterMut<'_, Expression> {
-        self.body.iter_mut()
+    pub fn body_mut(&mut self) -> &mut [Expression] {
+        &mut self.body
     }
 }
 

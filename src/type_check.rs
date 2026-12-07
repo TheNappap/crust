@@ -5,8 +5,11 @@ use itertools::Itertools;
 
 use crate::{lexer::{Literal, Position, Span}, parser::{BinOpKind, Expression, ExpressionKind, Fn, Path, Signature, SyntaxTree, Type}, utils::{Error, ErrorKind, Result, ThrowablePosition}};
 
+mod function_paths;
+
 
 pub fn type_check(syntax_tree: &mut SyntaxTree) -> Result<()> {
+    let nested_functions = function_paths::qualify(syntax_tree)?;
     let mut data_map = HashMap::new();
     let _: () = syntax_tree.data_types()
         .map(|(data, span)| match data_map.entry(Path::from(data.name())) {
@@ -17,12 +20,10 @@ pub fn type_check(syntax_tree: &mut SyntaxTree) -> Result<()> {
 
     let mut functions: HashMap<_,_> = syntax_tree.imports().cloned().map(|sig| (sig.path().to_owned(), sig) ).collect();
     for fun in syntax_tree.fns_impls() {
-        for expr in fun.body() {
-            if let ExpressionKind::Fn(f) = &expr.kind {
-                functions.insert(f.signature().path().to_owned(), f.signature().clone());
-            }
-        }
         functions.insert(fun.signature().path().to_owned(), fun.signature().clone()); 
+    }
+    for signature in nested_functions {
+        functions.insert(signature.path().to_owned(), signature);
     }
     functions.values_mut().try_for_each(|sig| sig.params_mut().try_for_each(|ty| data_map.check_named_type(ty)))?;
 
@@ -89,12 +90,12 @@ impl<'f> TypeCheck<'f> {
             self.check_expression(expr)?;
         }
         if *fun.signature().returns() == Type::Inferred {
-            let return_type = fun.body_mut().fold(Ok(Type::Void), |acc, expr| {
-                match &mut expr.kind {
-                    ExpressionKind::Return(expr) => self.check_expression(expr),
+            let return_type = fun.body().fold(Type::Void, |acc, expr| {
+                match &expr.kind {
+                    ExpressionKind::Return(expr) => expr.ty.clone(),
                     _ => acc,
                 }
-            })?;
+            });
             *fun.signature_mut().returns_mut() = return_type;
         }
         Ok(())
@@ -105,8 +106,8 @@ impl<'f> TypeCheck<'f> {
         for expr in exprs.iter_mut().take(size) {
             self.check_expression(expr)?;
         }
-        match exprs.last_mut() {
-            Some(expr) if expr.forward => self.check_expression(expr),
+        match exprs.last() {
+            Some(expr) if expr.forward => Ok(expr.ty.clone()),
             _ => Ok(Type::Void),
         }
     }
@@ -116,13 +117,16 @@ impl<'f> TypeCheck<'f> {
         let mut ty = match &mut expr.kind {
             ExpressionKind::Void => Type::Void,
             ExpressionKind::Call(signature, params) => {
-                if let Some(Type::Inferred) = signature.self_ty() {
+                let receiver_type = if let Some(Type::Inferred) = signature.self_ty() {
                     if params.is_empty() {
                         return span.type_("Expected a receiver for method call".into());
                     }
                     let ty = self.check_expression(&mut params[0])?;
                     signature.set_self_type(&ty.name());
-                }
+                    Some(ty)
+                } else {
+                    None
+                };
                 let Some(found) = self.functions.get(signature.path()) else {
                     return span.type_(format!("No function found with this name: {}", signature.path()));
                 };
@@ -132,7 +136,11 @@ impl<'f> TypeCheck<'f> {
                     return span.type_(format!("Expected {} parameters, got {}", signature.params().len(), params.len()));
                 }
                 params.iter_mut()
-                      .map(|expr| self.check_expression(expr))
+                      .enumerate()
+                      .map(|(i, expr)| match &receiver_type {
+                            Some(ty) if i == 0 => Ok(ty.clone()),
+                            _ => self.check_expression(expr),
+                      })
                       .zip(signature.params())
                       .map(|(r,t)| {
                             r.and_then(|ty| {
@@ -589,5 +597,64 @@ mod tests {
         assert!(matches!(scrutinee.ty, Type::Enum(..)));
         assert!(cases.values().all(|body| body.last().unwrap().ty == Type::Int));
         Ok(())
+    }
+
+    #[test]
+    fn nested_functions_resolve_in_their_lexical_scopes() -> Result<()> {
+        let source = r#"
+            fn helper() -> int { 100 }
+            fn first() -> int {
+                fn helper() -> int { 10 }
+                .helper()
+            }
+            fn second() -> int {
+                fn helper() -> int { 20 }
+                .helper()
+            }
+        "#;
+        let mut tree = parse(source)?;
+        type_check(&mut tree)?;
+        type_check(&mut tree)?;
+        let functions: Vec<_> = tree.fns_impls().collect();
+        let nested_path = |fun: &crate::parser::Fn| {
+            let body: Vec<_> = fun.body().collect();
+            let ExpressionKind::Fn(nested) = &body[0].kind else { panic!("Expected nested function") };
+            let ExpressionKind::Return(result) = &body[1].kind else { panic!("Expected return") };
+            let ExpressionKind::Call(call, _) = &result.kind else { panic!("Expected call") };
+            assert_eq!(call.path(), nested.signature().path());
+            nested.signature().path().clone()
+        };
+        assert_ne!(nested_path(functions[1]), nested_path(functions[2]));
+        assert_ne!(nested_path(functions[1]), *functions[0].signature().path());
+        Ok(())
+    }
+
+    #[test]
+    fn nested_functions_do_not_escape_their_block() {
+        let source = r#"
+            fn main() {
+                {
+                    fn local() { return; }
+                    .local();
+                }
+                .local();
+            }
+        "#;
+        let mut tree = parse(source).unwrap();
+        let error = type_check(&mut tree).expect_err("Nested function must not escape its block");
+        assert!(error.to_string().contains("No function found with this name: local"), "{}", error);
+    }
+
+    #[test]
+    fn duplicate_functions_in_one_block_are_rejected() {
+        let source = r#"
+            fn main() {
+                fn local() { return; }
+                fn local() { return; }
+            }
+        "#;
+        let mut tree = parse(source).unwrap();
+        let error = type_check(&mut tree).expect_err("Duplicate nested functions must be rejected");
+        assert!(error.to_string().contains("Function already defined in this scope: local"), "{}", error);
     }
 }

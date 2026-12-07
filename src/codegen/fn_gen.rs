@@ -25,7 +25,6 @@ pub fn create_fn<'codegen>(
     fun_ctx: &'codegen mut FunctionBuilderContext,
     data_ctx: &'codegen mut DataDescription,
     module: &'codegen mut ObjectModule,
-    path: &str, // TODO paths should be handled before this and should already be part of signature
     fun: &Fn,
 ) -> Result<Function> {
     let mut sig = module.make_signature();
@@ -39,12 +38,10 @@ pub fn create_fn<'codegen>(
     let mut func = Function::with_name_signature(UserFuncName::user(0, 0), sig);
     let builder = FunctionBuilder::new(&mut func, fun_ctx);
 
-    let mut fn_path = fun.signature().path().clone();
-    fn_path.add(path.into());
     let ctx = FunctionCodegenContext {
         data_ctx,
         module,
-        path: fn_path,
+        path: fun.signature().path().clone(),
         variables: HashMap::new(),
         functions: HashMap::new(),
         str_counter: Counter::new(),
@@ -671,7 +668,7 @@ impl<'codegen> FunctionCodegen<'codegen> {
 
     fn create_literal_string(&mut self, mut str: String) -> Result<Value> {
         str.push('\0');
-        let name = self.ctx.path.to_string() + "_string_" + &self.ctx.str_counter.next().to_string();
+        let name = format!("$str${}_{}", self.ctx.path, self.ctx.str_counter.next());
         let contents = str.as_bytes().to_vec().into_boxed_slice();
 
         self.create_data(&name, contents)

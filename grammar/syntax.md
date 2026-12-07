@@ -62,7 +62,8 @@ fn greet(): println "hello";
 
 - Without `->`, the function returns nothing.
 - The last statement without a `;` is the return value. `return` exits early.
-- Functions can be declared inside other functions.
+- Functions can be declared inside blocks. They are visible throughout their containing block and
+  its child scopes, and can shadow functions from outer scopes.
 - A function without a body is a *signature*, which is only allowed inside a `trait`.
 
 ### Structs
